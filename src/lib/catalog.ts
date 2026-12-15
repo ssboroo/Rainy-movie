@@ -1,6 +1,6 @@
 import type { Catalog, Movie } from "@/lib/types";
 
-const BASE = process.env.CINEMETA_BASE_URL || "https://cinemeta-catalogs.strem.io";
+const BASE = process.env.CINEMETA_BASE_URL || "https://v3-cinemeta.strem.io";
 const FALLBACK: Movie[] = [
   { id: "tt0111161", imdb_id: "tt0111161", title: "The Shawshank Redemption", year: 1994, overview: "Two imprisoned men bond over a number of years, finding solace and eventual redemption through acts of common decency.", poster: "https://images.metahub.space/poster/medium/tt0111161/img", background: "https://images.metahub.space/background/medium/tt0111161/img", rating: 9.3, genres: ["Drama"], type: "movie" },
   { id: "tt0068646", imdb_id: "tt0068646", title: "The Godfather", year: 1972, overview: "The aging patriarch of an organized crime dynasty transfers control to his reluctant son.", poster: "https://images.metahub.space/poster/medium/tt0068646/img", background: "https://images.metahub.space/background/medium/tt0068646/img", rating: 9.2, genres: ["Crime", "Drama"], type: "movie" },
