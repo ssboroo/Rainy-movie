@@ -18,7 +18,7 @@ export default async function MoviePage({ params }: { params: Promise<{id:string
       </div>
     </div>
     <div className="container grid gap-10 lg:grid-cols-[1fr_280px]">
-      <div><p className="mb-8 max-w-3xl text-base leading-8 text-white/65">{movie.overview || "Киноны тайлбар одоогоор байхгүй байна."}</p><div className="mb-5 flex flex-wrap gap-3"><WatchlistButton id={movie.id} title={movie.title}/></div><AuthorizedPlayer id={movie.id}/><p className="mt-4 text-xs text-white/30">Видео зөвхөн эрх бүхий эх сурвалжаас тоглогдоно. Хадмалын эх сурвалж холболт дараагийн хөгжүүлэлтийн шатанд.</p></div>
+      <div><p className="mb-8 max-w-3xl text-base leading-8 text-white/65">{movie.overview || "Киноны тайлбар одоогоор байхгүй байна."}</p><div className="mb-5 flex flex-wrap gap-3"><WatchlistButton id={movie.id} title={movie.title} poster={movie.poster}/></div><AuthorizedPlayer id={movie.id}/><p className="mt-4 text-xs text-white/30">Видео зөвхөн эрх бүхий эх сурвалжаас тоглогдоно. Хадмалын эх сурвалж холболт дараагийн хөгжүүлэлтийн шатанд.</p></div>
       <aside><div className="overflow-hidden rounded-2xl border border-white/10"><img src={movie.poster || ""} alt={movie.title} className="w-full"/></div><p className="mt-3 text-xs text-white/35">Киноны мэдээлэл: Cinemeta community catalog</p></aside>
     </div>
   </main>;
