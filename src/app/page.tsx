@@ -9,7 +9,7 @@ export default async function Home() {
     <header className="absolute inset-x-0 top-0 z-20 border-b border-white/10 bg-black/25 backdrop-blur-xl">
       <div className="container flex h-[76px] items-center justify-between">
         <Link href="/" className="text-xl font-black tracking-[.24em]"><span className="text-[#d6ad68]">RAINY</span><span className="ml-2 text-white">MOVIE</span></Link>
-        <nav className="hidden items-center gap-8 text-sm text-white/70 md:flex"><Link href="/">Нүүр</Link><a href="#movies">Кино</a><a href="#series">Цуврал</a><a href="#about">Бидний тухай</a></nav>
+        <nav className="hidden items-center gap-8 text-sm text-white/70 md:flex"><Link href="/">Нүүр</Link><a href="#movies">Кино</a><a href="#series">Цуврал</a><Link href="/my-list">Миний жагсаалт</Link><a href="#about">Бидний тухай</a></nav>
         <Link href="/search" className="flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-sm hover:border-[#d6ad68]/60"><Search size={16}/> Хайх</Link>
       </div>
     </header>
