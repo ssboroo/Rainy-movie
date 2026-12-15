@@ -4,10 +4,10 @@ import Link from "next/link";
 import {Search,LoaderCircle,ChevronLeft,ChevronRight,Film,Tv} from "lucide-react";
 import type {Movie} from "@/lib/types";
 type ApiResult={movies?:Movie[];page?:number;total_pages?:number;total_results?:number};
-export default function MovieSearch(){
+export default function MovieSearch({initialType="movie",initialKind="popular"}:{initialType?:"movie"|"series";initialKind?:string}){
  const [query,setQuery]=useState("");
- const [type,setType]=useState<"movie"|"series">("movie");
- const [kind,setKind]=useState("popular");
+ const [type,setType]=useState<"movie"|"series">(initialType);
+ const [kind,setKind]=useState(initialKind);
  const [movies,setMovies]=useState<Movie[]>([]);
  const [page,setPage]=useState(1);
  const [totalPages,setTotalPages]=useState(1);
