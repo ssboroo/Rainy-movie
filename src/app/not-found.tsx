@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function NotFound(){return <main className="flex min-h-screen flex-col items-center justify-center text-center"><p className="text-xs tracking-[.3em] text-[#d6ad68]">404 / NOT FOUND</p><h1 className="mt-4 text-4xl font-black">Кино олдсонгүй</h1><p className="mt-3 text-white/50">Энэ киноны мэдээлэл одоогоор боломжгүй байна.</p><Link href="/" className="mt-8 rounded-full bg-[#d6ad68] px-6 py-3 font-bold text-black">Нүүр хуудас</Link></main>}
