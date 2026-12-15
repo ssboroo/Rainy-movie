@@ -1,44 +1,53 @@
 # RAINY MOVIE
 
-A cinematic, Mongolian-first movie discovery and watchlist platform. Includes a live metadata catalog, search, movie/series detail pages, local watchlists, controlled authorized-player integration, Supabase schema, and CI validation.
+Premium cinematic movie and TV discovery platform with a Mongolian-first interface, inspired by the approved black-and-gold RAINY MOVIE brand direction.
 
 ## Stack
 - Next.js 15 App Router + TypeScript
 - Tailwind CSS v4
-- Cinemeta community metadata catalog (metadata only)
-- Supabase PostgreSQL schema for profiles, watchlists, progress, and authorized sources
-- Vercel deployment configuration
+- TMDB API: trending, popular, top-rated, upcoming, now-playing, TV catalogs, search, posters and title details
+- Cinemeta: optional community metadata/search fallback
+- OMDb: optional title search enrichment
+- Supabase: authentication, cloud watchlist and watch progress (configure separately)
 
 ## Local setup
-1. Install Node.js 20.11+.
-2. Run npm install.
-3. Copy .env.example to .env.local.
-4. Run npm run dev, then open http://localhost:3000.
+1. Install Node.js 20+.
+2. Run `npm install`.
+3. Copy `.env.example` to `.env.local`.
+4. Add API credentials (see below).
+5. Run `npm run dev`, then open http://localhost:3000.
 
-## Environment
-- NEXT_PUBLIC_SITE_URL: canonical site URL.
-- CINEMETA_BASE_URL: metadata catalog base URL.
-- NEXT_PUBLIC_AUTHORIZED_PLAYER_TEMPLATE: optional HTTPS player URL template containing {id}.
-- NEXT_PUBLIC_AUTHORIZED_PLAYER_HOSTS: comma-separated exact hostnames allowed for the player template.
-- Supabase values are optional for the current local-first watchlist; schema is in supabase/schema.sql.
+## API credentials
+- `TMDB_API_READ_ACCESS_TOKEN` (recommended) or `TMDB_API_KEY`: required for the full TMDB catalog. Create a key in your TMDB account API settings.
+- `OMDB_API_KEY`: optional; used to enrich title search results.
+- `CINEMETA_BASE_URL`: optional community metadata fallback.
+- Supabase environment variables are required for account login and cloud watchlist.
+
+TMDB provides paginated catalog endpoints. The app fetches pages on demand instead of trying to download the entire global database into one request. The API supports up to 500 pages per upstream list endpoint; availability and results depend on provider coverage and terms. There is no single public API that contains every movie ever made.
+
+## Catalog endpoints
+- `/api/catalog?type=movie&kind=trending&page=1`
+- `/api/catalog?type=movie&kind=popular&page=1`
+- `/api/catalog?type=movie&kind=top_rated&page=1`
+- `/api/catalog?type=movie&kind=upcoming&page=1`
+- `/api/catalog?type=series&kind=trending&page=1`
+- `/api/search?q=interstellar&type=movie&page=1`
 
 ## Validation
-- npm run typecheck
-- npm run build
-- npm run lint
+- `npm run typecheck`
+- `npm run build`
+- `npm run lint`
 
-## Content and licensing
-Metadata APIs do not provide licensed full-length movie streams. Rainy Movie does not scrape, proxy, or resolve unauthorized streams. Configure only player URLs for content you own, have licensed, or are otherwise authorized to embed. Verify each upstream provider's terms before production use. Cinemeta is a community metadata source; its availability and catalog coverage are not guaranteed.
+## Content, licensing and attribution
+TMDB metadata and images are subject to TMDB's terms and attribution requirements. This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb's commercial Graph API requires AWS Data Exchange subscription/access and is not enabled by default. Metadata APIs do not grant rights to stream full-length films. The app must only embed video sources that the operator owns, licenses, or is otherwise authorized to use; it does not scrape or proxy unauthorized streams.
 
-## Current scope
-- [x] Cinematic Mongolian-first homepage
-- [x] Automated metadata catalog with caching/revalidation
-- [x] Movie search API and UI
-- [x] Movie and series detail pages
-- [x] Watchlist stored locally in the browser
-- [x] Authorized iframe player configuration
-- [x] Supabase SQL schema
-- [x] GitHub Actions typecheck/build workflow
-- [ ] Supabase authentication and cloud watchlist sync
-- [ ] Subtitle provider integration and AI translation workflow
-- [ ] Admin console and scheduled metadata ingestion
+## Current catalog features
+- [x] Cinematic black-and-gold RAINY MOVIE responsive homepage
+- [x] Paginated TMDB movie and TV catalogs
+- [x] Trending, popular, top-rated, upcoming and airing categories
+- [x] Search across TMDB and optional Cinemeta / OMDb
+- [x] TMDB-backed detail lookup and poster/backdrop images
+- [x] Watchlist UI and Supabase API foundation
+- [x] Authorized iframe player foundation
+- [ ] Configure production API keys and Supabase project secrets
+- [ ] Verify CI typecheck/build and deploy to Vercel
