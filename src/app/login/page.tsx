@@ -1,0 +1,2 @@
+import LoginForm from "@/components/login-form";
+export default function LoginPage(){return <main className="flex min-h-screen items-center justify-center px-5 py-12"><section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#101218] p-8 shadow-2xl"><p className="text-xs font-bold tracking-[.3em] text-[#d6ad68]">RAINY MOVIE</p><h1 className="mt-4 text-3xl font-black">Тавтай морил</h1><p className="mt-2 text-sm text-white/45">Нэвтэрч өөрийн киноны жагсаалтаа хадгалаарай.</p><LoginForm/></section></main>}
