@@ -1,6 +1,6 @@
 export type Movie = {
   id: string;
-  imdb_id?: string;
+  imdb_id?: string;\n  tmdb_id?: string;
   title: string;
   original_title?: string;
   year?: number;
@@ -13,4 +13,4 @@ export type Movie = {
   runtime?: number;
 };
 
-export type Catalog = { title: string; movies: Movie[] };
+export type Catalog = { title: string; movies: Movie[]; page?: number; total_pages?: number; total_results?: number };
