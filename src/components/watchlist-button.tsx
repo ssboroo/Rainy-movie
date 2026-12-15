@@ -1,18 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect,useState } from "react";
+import Link from "next/link";
 import { Bookmark } from "lucide-react";
-
-export default function WatchlistButton({ id, title }: { id: string; title: string }) {
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    try { const list = JSON.parse(localStorage.getItem("rainy-watchlist") || "[]") as {id:string;title:string}[]; setSaved(list.some(item=>item.id===id)); } catch {}
-  }, [id]);
-  function toggle() {
-    let list: {id:string;title:string}[] = [];
-    try { list = JSON.parse(localStorage.getItem("rainy-watchlist") || "[]"); } catch {}
-    const next = saved ? list.filter(item=>item.id!==id) : [...list.filter(item=>item.id!==id), {id,title}];
-    localStorage.setItem("rainy-watchlist", JSON.stringify(next));
-    setSaved(!saved);
-  }
-  return <button onClick={toggle} className={`flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-semibold transition ${saved ? "border-[#d6ad68] bg-[#d6ad68]/10 text-[#e8c78f]" : "border-white/20 text-white/80 hover:border-white/50"}`}><Bookmark size={16} fill={saved ? "currentColor" : "none"}/>{saved ? "Жагсаалтад нэмэгдсэн" : "Миний жагсаалт"}</button>;
+export default function WatchlistButton({id,title,poster}:{id:string;title:string;poster?:string}){
+ const [saved,setSaved]=useState(false);const [loading,setLoading]=useState(true);const [message,setMessage]=useState("");
+ useEffect(()=>{let active=true;fetch("/api/watchlist",{cache:"no-store"}).then(async r=>{const d=await r.json().catch(()=>({}));if(r.status===401){if(active)setMessage("Нэвтэрч байж жагсаалтдаа хадгална.");return;}if(!r.ok)throw new Error(d.error||"Жагсаалт уншиж чадсангүй.");if(active)setSaved((d.items||[]).some((x:{imdb_id:string})=>x.imdb_id===id));}).catch(()=>{if(active)setMessage("Жагсаалтыг шалгаж чадсангүй. Дахин оролдоно уу.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[id]);
+ async function toggle(){setLoading(true);setMessage("");try{const r=await fetch(saved?"/api/watchlist?id="+encodeURIComponent(id):"/api/watchlist",{method:saved?"DELETE":"POST",headers:saved?undefined:{"Content-Type":"application/json"},body:saved?undefined:JSON.stringify({imdb_id:id,title,poster_url:poster})});const d=await r.json().catch(()=>({}));if(r.status===401){setMessage("Жагсаалтад хадгалахын тулд эхлээд нэвтэрнэ үү.");return;}if(!r.ok)throw new Error(d.error||"Хадгалж чадсангүй.");setSaved(!saved);setMessage(saved?"Жагсаалтаас хаслаа.":"Жагсаалтад амжилттай нэмлээ.");}catch(e){setMessage(e instanceof Error?e.message:"Алдаа гарлаа.");}finally{setLoading(false);}}
+ return <div className="flex flex-col items-start gap-2"><button type="button" disabled={loading} onClick={toggle} aria-pressed={saved} className={`flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-semibold transition disabled:opacity-50 ${saved?"border-[#d6ad68] bg-[#d6ad68]/10 text-[#e8c78f]":"border-white/20 text-white/80 hover:border-white/50"}`}><Bookmark size={16} fill={saved?"currentColor":"none"}/>{loading?"Түр хүлээнэ үү…":saved?"Жагсаалтаас хасах":"Миний жагсаалтад нэмэх"}</button>{message&&<p role="status" className="text-xs text-white/55">{message} {message.includes("нэвтэр")&&<Link className="text-[#e8c78f] underline" href="/login">Нэвтрэх</Link>}</p>}</div>;
 }
