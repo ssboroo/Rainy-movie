@@ -86,6 +86,22 @@ export async function searchMovies(query: string, type: Kind = "movie", page = 1
       if(response.ok){const data=await response.json() as {metas?:Record<string,unknown>[]};results.push(...(data.metas||[]).map(item=>mapCinemeta(item,type)));}
     } catch { /* Optional source. */ }
   }
+  if(safePage===1 && process.env.OMDB_API_KEY) {
+    try {
+      const url=new URL("https://www.omdbapi.com/");
+      url.searchParams.set("apikey",process.env.OMDB_API_KEY);
+      url.searchParams.set("s",q);
+      url.searchParams.set("type",type==="movie"?"movie":"series");
+      const response=await fetch(url,{next:{revalidate:1800}});
+      if(response.ok){
+        const data=await response.json() as {Search?:Array<Record<string,unknown>>;Response?:string};
+        for(const item of data.Search||[]){
+          const imdb=String(item.imdbID||"");
+          results.push({id:imdb,imdb_id:imdb,title:String(item.Title||"Untitled"),year:Number(String(item.Year||"").slice(0,4))||undefined,poster:typeof item.Poster==="string"&&item.Poster!=="N/A"?String(item.Poster):undefined,type});
+        }
+      }
+    } catch { /* OMDb is an optional enrichment/search source. */ }
+  }
   return unique(results);
 }
 export async function getMovie(id:string,type:Kind="movie"):Promise<Movie|null>{
