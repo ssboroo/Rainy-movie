@@ -6,7 +6,7 @@
 - Next.js 15 App Router + TypeScript + Tailwind CSS v4.
 - PostgreSQL + Prisma ORM.
 - Vercel deployment болон 20 минут тутмын Cron.
-- Browser upstream Vidnext/Wikipedia/translation API руу шууд хүсэлт явуулахгүй. Каталог болон TMDB постерын өгөгдлийг server-side route-уудаар дамжуулна.
+- Browser upstream Vidnext/TMDB/translation API руу шууд хүсэлт явуулахгүй. Каталог болон TMDB постерын өгөгдлийг server-side route-уудаар дамжуулна.
 - Express/Vite тусдаа runtime болгон оруулаагүй: энэ repository болон Vercel deployment нь нэг Next.js application. Worker нь Node.js runtime бүхий хамгаалалттай Next route-аар ажиллана.
 
 ## Local setup
@@ -19,12 +19,13 @@
 
 ## Environment
 - `TMDB_API_KEY`: TMDB v3 API key. Ingest worker болон каталог/хайлтын интеграцад зөвхөн сервер талд ашиглана. `NEXT_PUBLIC_*` болгохгүй, GitHub-д бодит түлхүүр оруулахгүй.
+- `TMDB_API_READ_ACCESS_TOKEN`: TMDB v4 Read Access Token. v3 API key-ийн оронд сонголтоор ашиглаж болно.
 - `DATABASE_URL`: PostgreSQL connection string.
 - `CRON_SECRET`: Vercel Cron endpoint-ийн Bearer secret.
 - `ADMIN_TOKEN`: /admin API хамгаалах secret. Browser-д зөвхөн админ нэвтрэх үед оруулна; source code-д хэзээ ч бүү хадгал.
 - `TRANSLATE_API_URL`: LibreTranslate-compatible POST /translate endpoint.
 - `TRANSLATE_API_KEY`: орчуулгын үйлчилгээ key шаарддаг бол.
-- `INGEST_USER_AGENT`: Wikipedia хүсэлтэд ашиглах танигдах User-Agent.
+- `INGEST_USER_AGENT`: Upstream API хүсэлтэд ашиглах танигдах User-Agent.
 - `NEXT_PUBLIC_SITE_URL`: sitemap болон metadata-ийн canonical domain.
 
 ## Ingest worker
@@ -50,7 +51,7 @@ Worker:
 - `/sitemap.xml`: зөвхөн live мөрүүд.
 - `/api/cron/ingest`: хамгаалалттай ingest.
 - `/api/movies`: keyset catalog API.
-- `/api/poster/[tmdbId]`: Wikimedia poster-ийн server-side proxy.
+- `/api/poster/[tmdbId]`: TMDB poster-ийн server-side proxy.
 
 ## Deploy to Vercel
 1. Repository-г Vercel-д холбоно.
@@ -62,10 +63,10 @@ Worker:
 
 ## Manual validation
 - Production PostgreSQL, migration, cron secret болон translation provider тохируулах.
-- Vercel account-ийн Cron frequency болон function duration-ийн plan хязгаарыг шалгах. 50 item ingest нь Wikipedia/translation response-оос хамаарч 60 секундээс урт үргэлжилж болно.
+- Vercel account-ийн Cron frequency болон function duration-ийн plan хязгаарыг шалгах. 50 item ingest нь TMDB/translation response-оос хамаарч 60 секундээс урт үргэлжилж болно.
 - Vidnext болон BingeAPI embed эрх, ажиллагаа, контентын лицензийг баталгаажуулах.
 - Орчуулгын чанарыг Монгол редактороор шалгуулах.
 - Production build, typecheck, ingest dry-run болон iframe fallback-ийг бодит браузерт шалгах.
 
 ## Content rights
-Vidnext/BingeAPI embed endpoint-ууд нь өөрөө контент түгээх эрх олгохгүй. Зөвхөн эзэмшдэг, лицензтэй эсвэл ашиглах эрхтэй видео эх сурвалжийг нийтэлнэ. Wikipedia metadata болон зураг нь тухайн эх сурвалжийн лиценз, атрибуцийн нөхцөлд захирагдана.
+Vidnext/BingeAPI embed endpoint-ууд нь өөрөө контент түгээх эрх олгохгүй. Зөвхөн эзэмшдэг, лицензтэй эсвэл ашиглах эрхтэй видео эх сурвалжийг нийтэлнэ. TMDB metadata болон зураг нь TMDB-ийн API нөхцөл, attribution шаардлагад захирагдана.
