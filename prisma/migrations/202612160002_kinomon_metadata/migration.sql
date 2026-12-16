@@ -1,0 +1,9 @@
+ALTER TABLE "Movie"
+  ADD COLUMN "backdropUrl" TEXT,
+  ADD COLUMN "runtime" INTEGER,
+  ADD COLUMN "rating" DOUBLE PRECISION,
+  ADD COLUMN "genres" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "directors" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "cast" JSONB,
+  ADD COLUMN "metadataVersion" TEXT,
+  ADD COLUMN "subtitleVtt" TEXT;
