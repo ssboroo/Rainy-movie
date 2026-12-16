@@ -108,7 +108,7 @@ export async function ingestMovies(limit = 50) {
       data: {
         tmdbId, imdb: item.imdb || null, slug: slugify(item.name, tmdbId),
         titleEn: item.name, year: item.year || null, quality: item.quality || null,
-        embedUrl: item.embed, status: MovieStatus.draft
+        embedUrl: item.embed, status: MovieStatus.draft, retryAt: new Date()
       }
     });
     report.inserted++;
