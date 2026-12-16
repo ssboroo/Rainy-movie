@@ -162,8 +162,17 @@ export async function ingestMovies(limit = 50) {
     if (!item.name?.trim()) { report.skipped++; report.skipReasons.missingName++; continue; }
     if (!item.embed) { report.skipped++; report.skipReasons.missingEmbed++; continue; }
     if (!allowedEmbed(item.embed)) { report.skipped++; report.skipReasons.rejectedEmbedHost++; continue; }
-    const exists = await prisma.movie.findUnique({ where: { tmdbId }, select: { id: true } });
-    if (exists) { report.skipped++; report.skipReasons.alreadyExists++; continue; }
+    const exists = await prisma.movie.findUnique({ where: { tmdbId }, select: { id: true, status: true, titleMn: true, descMn: true, posterUrl: true, retryAt: true, ingestTries: true } });
+    if (exists) {
+      report.skipReasons.alreadyExists++;
+      if (exists.status !== MovieStatus.live || !exists.titleMn || !exists.descMn || !exists.posterUrl) {
+        await prisma.movie.update({ where: { id: exists.id }, data: { imdb: item.imdb || null, titleEn: item.name, year: item.year || null, quality: item.quality || null, embedUrl: item.embed, status: MovieStatus.draft, retryAt: new Date(), ingestTries: 0 } });
+        report.queued++;
+      } else {
+        report.skipped++;
+      }
+      continue;
+    }
     const created = await prisma.movie.create({
       data: {
         tmdbId, imdb: item.imdb || null, slug: slugify(item.name, tmdbId),
