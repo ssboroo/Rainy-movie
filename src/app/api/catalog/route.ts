@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCatalog } from "@/lib/catalog";
-export async function GET(request:NextRequest){
- const params=request.nextUrl.searchParams;
- const type=params.get("type")==="series"?"series":"movie";
- const kind=(params.get("kind")||"popular").slice(0,32);
- const page=Math.min(500,Math.max(1,Number(params.get("page")||1)));
- const catalog=await getCatalog(kind,type,page);
- return NextResponse.json(catalog,{headers:{"Cache-Control":"public, s-maxage=1800, stale-while-revalidate=86400"}});
+import { prisma } from "@/lib/prisma";
+import { MovieStatus } from "@prisma/client";
+export const runtime = "nodejs";
+export const revalidate = 900;
+export async function GET(request: NextRequest) {
+  const p = request.nextUrl.searchParams;
+  const page = Math.min(100, Math.max(1, Number(p.get("page") || 1)));
+  const kind = p.get("kind") || "popular";
+  const orderBy = kind === "popular" ? [{ views: "desc" as const }, { createdAt: "desc" as const }] : [{ createdAt: "desc" as const }];
+  const movies = await prisma.movie.findMany({ where: { status: MovieStatus.live }, orderBy, skip: (page - 1) * 24, take: 24 });
+  return NextResponse.json({ movies, page, type: "movie" }, { headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" } });
 }
