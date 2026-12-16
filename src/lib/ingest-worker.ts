@@ -137,3 +137,11 @@ export async function ingestMovies(limit = 50) {
   }
   return report;
 }
+
+export async function regenerateMovieMetadata(id: string) {
+  const movie = await prisma.movie.findUnique({ where: { id } });
+  if (!movie) throw new Error("Movie not found");
+  const metadata = await enrichMovie(movie);
+  if (!metadata) throw new Error("Wikipedia metadata not found or poster unavailable");
+  return prisma.movie.update({ where: { id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
+}
