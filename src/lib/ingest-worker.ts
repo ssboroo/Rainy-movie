@@ -151,13 +151,19 @@ export async function ingestMovies(limit = 50) {
   if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
   const payload = await response.json() as { items?: FeedItem[] };
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0, errorDetails: [] as string[] };
+  const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0, errorDetails: [] as string[], skipReasons: { invalidId: 0, missingName: 0, missingEmbed: 0, rejectedEmbedHost: 0, alreadyExists: 0 }, sampleItems: [] as Array<{ keys: string[]; id: string; name: string; embedHost: string | null }> };
 
   for (const item of items) {
     const tmdbId = Number(item.id);
-    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 || !item.name || !item.embed || !allowedEmbed(item.embed)) { report.skipped++; continue; }
+    let embedHost: string | null = null;
+    try { embedHost = item.embed ? new URL(item.embed).hostname : null; } catch { /* invalid URL */ }
+    if (report.sampleItems.length < 5) report.sampleItems.push({ keys: Object.keys(item as object), id: String(item.id ?? ""), name: String(item.name ?? ""), embedHost });
+    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) { report.skipped++; report.skipReasons.invalidId++; continue; }
+    if (!item.name?.trim()) { report.skipped++; report.skipReasons.missingName++; continue; }
+    if (!item.embed) { report.skipped++; report.skipReasons.missingEmbed++; continue; }
+    if (!allowedEmbed(item.embed)) { report.skipped++; report.skipReasons.rejectedEmbedHost++; continue; }
     const exists = await prisma.movie.findUnique({ where: { tmdbId }, select: { id: true } });
-    if (exists) { report.skipped++; continue; }
+    if (exists) { report.skipped++; report.skipReasons.alreadyExists++; continue; }
     const created = await prisma.movie.create({
       data: {
         tmdbId, imdb: item.imdb || null, slug: slugify(item.name, tmdbId),
