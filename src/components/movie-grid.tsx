@@ -32,7 +32,7 @@ export default function MovieGrid({ initial }: { initial: Page }) {
   }, [cursor, busy]);
   return <><div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
     {items.map(movie => <Link key={movie.id} href={`/kino/${movie.slug}`} className="group min-w-0">
-      <MoviePoster tmdbId={movie.tmdbId} title={movie.titleMn || movie.titleEn}/>
+      <MoviePoster tmdbId={movie.tmdbId} title={movie.titleMn || movie.titleEn} year={movie.year}/>
       <h2 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-[#e50914]">{movie.titleMn || movie.titleEn}</h2>
       <p className="mt-1 text-xs text-white/40">{movie.year || "—"}</p>
     </Link>)}
