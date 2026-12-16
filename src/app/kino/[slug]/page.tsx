@@ -20,6 +20,6 @@ export default async function MoviePage({ params }: { params: Promise<{ slug: st
       </div>
     </div>
     <div className="mt-10"><MoviePlayer tmdbId={movie.tmdbId} embedUrl={movie.embedUrl} title={movie.titleMn || movie.titleEn}/></div>
-    {movie.descSource && <p className="mt-4 text-xs text-white/35">Мэдээллийн эх сурвалж: <a href={movie.descSource} target="_blank" rel="noreferrer" className="underline">Wikipedia</a></p>}
+    {movie.descSource && <p className="mt-4 text-xs text-white/35">Мэдээллийн эх сурвалж: <a href={movie.descSource} target="_blank" rel="noreferrer" className="underline">TMDB</a></p>}
   </main>;
 }
