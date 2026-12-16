@@ -151,7 +151,7 @@ export async function ingestMovies(limit = 50) {
   if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
   const payload = await response.json() as { items?: FeedItem[] };
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0 };
+  const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0, errorDetails: [] as string[] };
 
   for (const item of items) {
     const tmdbId = Number(item.id);
@@ -175,9 +175,10 @@ export async function ingestMovies(limit = 50) {
         await prisma.movie.update({ where: { id: created.id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
         report.published++;
       }
-    } catch {
+    } catch (error) {
       await prisma.movie.update({ where: { id: created.id }, data: { retryAt: new Date(Date.now() + 20 * 60 * 1000), ingestTries: 1 } });
       report.errors++;
+      report.errorDetails.push(`new movie ${item.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
     await sleep(1200);
   }
@@ -194,10 +195,11 @@ export async function ingestMovies(limit = 50) {
         await prisma.movie.update({ where: { id: movie.id }, data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(24 * 60, 20 * 2 ** tries) * 60 * 1000) } });
         report.queued++;
       }
-    } catch {
+    } catch (error) {
       const tries = movie.ingestTries + 1;
       await prisma.movie.update({ where: { id: movie.id }, data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(24 * 60, 20 * 2 ** tries) * 60 * 1000) } });
       report.errors++;
+      report.errorDetails.push(`retry movie ${movie.tmdbId}: ${error instanceof Error ? error.message : String(error)}`);
     }
     await sleep(1200);
   }
@@ -217,8 +219,9 @@ export async function ingestMovies(limit = 50) {
         await prisma.movie.update({ where: { id: movie.id }, data: metadata });
         report.published++;
       }
-    } catch {
+    } catch (error) {
       report.errors++;
+      report.errorDetails.push(`backfill movie ${movie.tmdbId}: ${error instanceof Error ? error.message : String(error)}`);
     }
     await sleep(1200);
   }
