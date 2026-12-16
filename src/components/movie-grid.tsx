@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-type Movie = { id: string; slug: string; titleMn: string | null; titleEn: string; year: number | null; posterUrl: string | null; createdAt: string };
+type Movie = { id: string; slug: string; titleMn: string | null; titleEn: string; year: number | null; posterUrl: string | null; createdAt: string | Date };
 type Page = { items: Movie[]; nextCursor: string | null };
 function Poster({ movie }: { movie: Movie }) {
   return <div className="poster-empty relative aspect-[2/3] overflow-hidden rounded-lg border border-white/10">
