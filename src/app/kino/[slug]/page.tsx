@@ -3,6 +3,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { MovieStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import FullscreenPlayer from "@/components/fullscreen-player";
 import MoviePlayer from "@/components/movie-player";
 import ViewCounter from "@/components/view-counter";
 import MoviePoster from "@/components/movie-poster";
@@ -61,10 +62,10 @@ export default async function MoviePage({ params }: { params: Promise<{ slug: st
     <div className="mx-auto max-w-6xl px-4 md:px-8">
       <div className="mt-6">
         {video ? (
-          <video controls playsInline preload="metadata"
-            src={video} aria-label={title} className="aspect-video w-full rounded-xl bg-black">
+          <FullscreenPlayer><video controls playsInline preload="metadata"
+            src={video} aria-label={title} className="h-full w-full bg-black object-contain">
             {subtitle && <track kind="subtitles" src={subtitle} srcLang="mn" label="Монгол" default/>}
-          </video>
+          </video></FullscreenPlayer>
         ) : <MoviePlayer tmdbId={movie.tmdbId} embedUrl={movie.embedUrl} title={title}/>}
       </div>
       {cast.length > 0 && <section className="mt-10">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import FullscreenPlayer from "@/components/fullscreen-player";
 import { notFound } from "next/navigation";
 import { getTvDetails, seriesGenres, showGenres, tvImage } from "@/lib/tv-catalog";
 import { getVidnextShows } from "@/lib/vidnext";
@@ -32,8 +33,8 @@ export default async function SeriesDetail({ params }: { params: Promise<{ id: s
         {item.overview && <p lang="en" className="mt-4 max-w-2xl text-sm leading-7 text-white/75">{item.overview}</p>}
       </div>
     </div>
-    {embed ? <iframe className="mt-8 aspect-video w-full rounded-xl bg-black" src={embed} title={item.name}
-      allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/> :
+    {embed ? <div className="mt-8"><FullscreenPlayer><iframe className="h-full w-full" src={embed} title={item.name}
+      allow="autoplay; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></FullscreenPlayer></div> :
       <p className="mt-8 rounded-xl border border-white/10 bg-[#111319] p-4 text-sm text-white/65">Үзэх эх сурвалж одоогоор холбогдоогүй байна.</p>}
   </main>;
 }
