@@ -81,19 +81,28 @@ function firstTwoSentences(text: string): string {
   return matches.slice(0, 2).join(" ").trim();
 }
 
-async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: number | null }): Promise<{ titleEn: string; titleMn: string; descMn: string; posterUrl: string; descSource: string; year: number | null } | null> {
+async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: number | null }): Promise<{ titleEn: string; titleMn?: string; descMn?: string; posterUrl: string; descSource: string; year: number | null } | null> {
   const source = await fetchTMDBMovie(movie.tmdbId);
   if (!source) return null;
   const titleEn = (source.title || source.original_title || movie.titleEn).trim();
   const descriptionEn = firstTwoSentences(source.overview || "");
   const posterUrl = source.poster_path ? `${TMDB_IMAGE}${source.poster_path}` : "";
-  if (!titleEn || !descriptionEn || !posterUrl) return null;
-  const [titleMn, descMn] = await Promise.all([translate(titleEn), translate(descriptionEn)]);
+  if (!titleEn || !posterUrl) return null;
   const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
-  return { titleEn, titleMn, descMn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`, year };
+  const metadata = { titleEn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`, year };
+
+  if (!process.env.TRANSLATE_API_URL?.trim()) return metadata;
+  if (!descriptionEn) return null;
+
+  const [titleMn, descMn] = await Promise.all([translate(titleEn), translate(descriptionEn)]);
+  return { ...metadata, titleMn, descMn };
 }
 
 export async function ingestMovies(limit = 50) {
+  if (!process.env.TMDB_API_KEY && !process.env.TMDB_API_READ_ACCESS_TOKEN) {
+    throw new Error("TMDB_API_KEY or TMDB_API_READ_ACCESS_TOKEN is required");
+  }
+
   const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${Math.min(50, Math.max(1, limit))}&page=1`);
   if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
   const payload = await response.json() as { items?: FeedItem[] };
