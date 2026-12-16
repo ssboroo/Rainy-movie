@@ -23,8 +23,9 @@
 - `DATABASE_URL`: PostgreSQL connection string.
 - `CRON_SECRET`: `/api/cron/ingest` endpoint-ийн Bearer secret. App болон Northflank Scheduled Job дээр ижил утга тохируулна.
 - `ADMIN_TOKEN`: /admin API хамгаалах secret. Browser-д зөвхөн админ нэвтрэх үед оруулна; source code-д хэзээ ч бүү хадгал.
-- `TRANSLATE_API_URL`: LibreTranslate-compatible POST /translate endpoint.
-- `TRANSLATE_API_KEY`: орчуулгын үйлчилгээ key шаарддаг бол.
+- `TRANSLATE_API_URL`: `https://openrouter.ai/api/v1/chat/completions`.
+- `TRANSLATE_API_KEY`: OpenRouter API key (server-side secret).
+- `TRANSLATE_MODEL`: `openrouter/free` (үнэгүй загварын router).
 - `INGEST_USER_AGENT`: Upstream API хүсэлтэд ашиглах танигдах User-Agent.
 - `NEXT_PUBLIC_SITE_URL`: sitemap болон metadata-ийн canonical domain.
 
@@ -40,7 +41,7 @@ Worker:
 6. TMDB постер болон Монгол тайлбар хоёулаа бэлэн болсон үед live болгоно. Олдоогүй эсвэл алдаа гарсан мөр draft хэвээр үлдэж дахин оролдоно.
 7. TMDB болон орчуулгын 429 хариунд exponential backoff хэрэглэнэ.
 
-Орчуулгын endpoint нь LibreTranslate-compatible JSON contract ашиглана: `{ q, source: "en", target: "mn", format: "text", api_key? }`, response `{ translatedText }`. TMDB түлхүүрийг зөвхөн server-side worker ашиглана.
+Орчуулга OpenRouter Chat Completions API ашиглана. `openrouter/free` загварын router-оор үнэгүй загвар сонгож, Монгол хэлний орчуулгыг SHA-256 hash-аар кэшлэнэ. Хязгаар эсвэл алдаа гарвал кино draft хэвээр үлдэж дараагийн cron ажиллалтаар дахин оролдоно. TMDB болон OpenRouter түлхүүрүүд зөвхөн server-side worker ашиглана.
 
 ## Routes
 - `/`: 24 мөртэй, createdAt/id keyset pagination.
@@ -65,7 +66,7 @@ Worker:
 2. Build type: Dockerfile; Dockerfile path: `/Dockerfile`.
 3. Port: `3000`; HTTP health check path: `/`.
 4. Persistent storage шаардахгүй. Киноны metadata болон орчуулгын cache PostgreSQL-д хадгалагдана.
-5. Дараах environment variables-ийг тохируулна: `DATABASE_URL`, `NEXT_PUBLIC_SITE_URL`, `TMDB_API_KEY` (эсвэл `TMDB_API_READ_ACCESS_TOKEN`), `CRON_SECRET`, `ADMIN_TOKEN`, `TRANSLATE_API_URL`, шаардлагатай бол `TRANSLATE_API_KEY`, `INGEST_USER_AGENT`.
+5. Дараах environment variables-ийг тохируулна: `DATABASE_URL`, `NEXT_PUBLIC_SITE_URL`, `TMDB_API_KEY` (эсвэл `TMDB_API_READ_ACCESS_TOKEN`), `CRON_SECRET`, `ADMIN_TOKEN`, `TRANSLATE_API_URL`, `TRANSLATE_API_KEY`, `TRANSLATE_MODEL`, `INGEST_USER_AGENT`.
 6. Deploy хийхэд container эхлэхдээ `npx prisma migrate deploy` ажиллуулаад Next.js server-ийг 3000 порт дээр асаана.
 
 ### 3. Scheduled Job (20 минут тутам)
