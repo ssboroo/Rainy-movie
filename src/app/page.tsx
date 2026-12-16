@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Search,Play,Sparkles,Film,Tv,ChevronRight,Star,Heart,Subtitles,Zap,Clapperboard } from "lucide-react";
 import { getCatalog } from "@/lib/catalog";
 import type { Movie } from "@/lib/types";
+import { getVidnextMovies, getVidnextShows, getVidnextTrending, toMovie } from "@/lib/vidnext";
 
 function PosterRow({title,eyebrow,items,href}:{title:string;eyebrow:string;items:Movie[];href:string}){
  return <section className="container mt-16">
@@ -10,8 +11,24 @@ function PosterRow({title,eyebrow,items,href}:{title:string;eyebrow:string;items
  </section>;
 }
 export default async function Home(){
- const [trending,popular,topRated,upcoming,series]=await Promise.all([getCatalog("trending","movie"),getCatalog("popular","movie"),getCatalog("top_rated","movie"),getCatalog("upcoming","movie"),getCatalog("trending","series")]);
- const featured=trending.movies[0]||popular.movies[0];
+ const [trendingFeed, addedFeed, sliderFeed, showsFeed, popular, topRated, upcoming, fallbackTrending, fallbackSeries] = await Promise.all([
+  getVidnextTrending("week").catch(() => null),
+  getVidnextMovies({ sort: "added" }).catch(() => null),
+  getVidnextMovies({ slider: true }).catch(() => null),
+  getVidnextShows().catch(() => null),
+  getCatalog("popular","movie"),
+  getCatalog("top_rated","movie"),
+  getCatalog("upcoming","movie"),
+  getCatalog("trending","movie"),
+  getCatalog("trending","series")
+ ]);
+ const trending = (trendingFeed?.items || []).map(item => toMovie(item));
+ const added = (addedFeed?.items || []).map(item => toMovie(item));
+ const series = (showsFeed?.items || []).map(item => toMovie(item, "series"));
+ const slider = (sliderFeed?.items || []).map(item => toMovie(item));
+ const featured = slider[0] || trending[0] || popular.movies[0] || fallbackTrending.movies[0];
+ const trendingMovies = trending.length ? trending : fallbackTrending.movies;
+ const seriesMovies = series.length ? series : fallbackSeries.movies;
  return <main className="min-h-screen overflow-hidden pb-20">
   <header className="absolute inset-x-0 top-0 z-30 border-b border-white/10 bg-[#08090c]/65 backdrop-blur-xl"><div className="container flex h-[76px] items-center justify-between">
    <Link href="/" className="flex items-center gap-3"><span className="brand-mark"><Play size={21} fill="currentColor"/></span><span className="text-xl font-black tracking-[.16em]"><span className="text-white">RAINY</span><span className="ml-2 text-[#ffc629]">MOVIE</span></span></Link>
@@ -30,11 +47,11 @@ export default async function Home(){
    </div>
   </section>
   <section className="container mt-2"><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><Link href="/search?type=movie" className="feature-tile"><Film className="text-[#ffc629]"/><span>Киноны сан</span><small>Бүх төрлийн кино</small></Link><Link href="/search?type=series" className="feature-tile"><Tv className="text-[#ffc629]"/><span>Цувралууд</span><small>Олон ангит бүтээл</small></Link><Link href="/my-list" className="feature-tile"><Heart className="text-[#ffc629]"/><span>Миний жагсаалт</span><small>Дуртайгаа хадгал</small></Link><Link href="/search" className="feature-tile"><Clapperboard className="text-[#ffc629]"/><span>Нээж үзэх</span><small>Шинэ бүтээл хайх</small></Link></div></section>
-  <div id="movies"><PosterRow title="Тренд болж буй кино" eyebrow="TRENDING NOW" items={trending.movies} href="/search?kind=trending"/></div>
-  <PosterRow title="Шинээр нээлтээ хийсэн" eyebrow="NOW PLAYING" items={upcoming.movies} href="/search?kind=upcoming"/>
+  <div id="movies"><PosterRow title="Тренд болж буй кино" eyebrow="TRENDING NOW" items={trendingMovies} href="/search?kind=trending"/></div>
+  <PosterRow title="Шинээр нэмэгдсэн" eyebrow="JUST ADDED" items={added.length ? added : upcoming.movies} href="/search?kind=added"/>
   <PosterRow title="Олны үзэх дуртай" eyebrow="POPULAR MOVIES" items={popular.movies} href="/search?kind=popular"/>
   <PosterRow title="Өндөр үнэлгээтэй" eyebrow="TOP RATED" items={topRated.movies} href="/search?kind=top_rated"/>
-  <div id="series"><PosterRow title="Цувралын ертөнц" eyebrow="TV SERIES" items={series.movies} href="/search?type=series"/></div>
+  <div id="series"><PosterRow title="Цувралын ертөнц" eyebrow="TV SERIES" items={seriesMovies} href="/search?type=series"/></div>
   <footer className="container mt-24 border-t border-white/10 pt-8 text-sm text-white/40"><div className="flex flex-wrap justify-between gap-4"><span className="font-bold tracking-[.2em] text-[#ffc629]">RAINY MOVIE</span><span>WATCH · ENJOY · DREAM</span><span>© {new Date().getFullYear()} RAINY Studio</span></div><p className="mt-5 max-w-3xl text-xs leading-6">This product uses the TMDB API but is not endorsed or certified by TMDB. Киноны мэдээлэл болон постер нь холбогдсон metadata үйлчилгээний нөхцөлийн дагуу ашиглагдана.</p></footer>
  </main>;
 }
