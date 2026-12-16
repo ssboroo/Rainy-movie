@@ -1,10 +1,14 @@
-import { NextRequest,NextResponse } from "next/server";
-import { searchMovies } from "@/lib/catalog";
-export async function GET(request:NextRequest){
- const p=request.nextUrl.searchParams;const q=p.get("q")||"";
- if(q.length>100)return NextResponse.json({error:"Хайлтын үг хэт урт байна."},{status:400});
- const type=p.get("type")==="series"?"series":"movie";
- const page=Math.min(500,Math.max(1,Number(p.get("page")||1)));
- const movies=await searchMovies(q,type,page);
- return NextResponse.json({movies,page,type});
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+export const runtime = "nodejs";
+export async function GET(request: NextRequest) {
+  const q = (request.nextUrl.searchParams.get("q") || "").trim().slice(0, 100);
+  if (!q) return NextResponse.json({ movies: [] });
+  const movies = await prisma.$queryRaw<Array<{ id: string; slug: string; titleMn: string | null; titleEn: string; year: number | null; posterUrl: string | null }>>`
+    SELECT "id", "slug", "titleMn", "titleEn", "year", "posterUrl" FROM "Movie"
+    WHERE "status" = 'live' AND (to_tsvector('simple', coalesce("titleMn",'') || ' ' || "titleEn") @@ plainto_tsquery('simple', ${q})
+    OR "titleMn" ILIKE ${"%" + q + "%"} OR "titleEn" ILIKE ${"%" + q + "%"})
+    ORDER BY "createdAt" DESC LIMIT 100
+  `;
+  return NextResponse.json({ movies });
 }
