@@ -1,12 +1,12 @@
 # RAINY MOVIE
 
-Монгол хэл дээрх киноны каталог, Wikipedia metadata ingest, редакторын хяналттай нийтлэл, PostgreSQL хайлт болон олон сервертэй iframe тоглуулагч.
+Монгол хэл дээрх киноны каталог, TMDB metadata ingest, редакторын хяналттай нийтлэл, PostgreSQL хайлт болон олон сервертэй iframe тоглуулагч.
 
 ## Архитектур
 - Next.js 15 App Router + TypeScript + Tailwind CSS v4.
 - PostgreSQL + Prisma ORM.
 - Vercel deployment болон 20 минут тутмын Cron.
-- Browser upstream Vidnext/Wikipedia/translation API руу шууд хүсэлт явуулахгүй. Каталог ба постерын өгөгдлийг server-side route-уудаар дамжуулна.
+- Browser upstream Vidnext/Wikipedia/translation API руу шууд хүсэлт явуулахгүй. Каталог болон TMDB постерын өгөгдлийг server-side route-уудаар дамжуулна.
 - Express/Vite тусдаа runtime болгон оруулаагүй: энэ repository болон Vercel deployment нь нэг Next.js application. Worker нь Node.js runtime бүхий хамгаалалттай Next route-аар ажиллана.
 
 ## Local setup
@@ -18,7 +18,7 @@
 6. `npm run dev`
 
 ## Environment
-- `TMDB_API_KEY`: TMDB v3 API key. Used server-side by the catalog and search integration; never expose it through `NEXT_PUBLIC_*` or commit the real key.
+- `TMDB_API_KEY`: TMDB v3 API key. Ingest worker болон каталог/хайлтын интеграцад зөвхөн сервер талд ашиглана. `NEXT_PUBLIC_*` болгохгүй, GitHub-д бодит түлхүүр оруулахгүй.
 - `DATABASE_URL`: PostgreSQL connection string.
 - `CRON_SECRET`: Vercel Cron endpoint-ийн Bearer secret.
 - `ADMIN_TOKEN`: /admin API хамгаалах secret. Browser-д зөвхөн админ нэвтрэх үед оруулна; source code-д хэзээ ч бүү хадгал.
@@ -31,15 +31,15 @@
 Vercel Cron нь `/api/cron/ingest` endpoint-ийг 20 минут тутам дуудаж, `Authorization: Bearer <CRON_SECRET>` шаарддаг.
 
 Worker:
-1. `https://api.vidnext.pro/v1/movies?sort=added&limit=50&page=1` татна.
+1. Vidnext feed-ээс шинэ киноны TMDB ID, IMDb ID болон embed холбоосыг авна.
 2. `tmdbId` өмнө бүртгэгдсэн бол алгасна.
 3. Шинэ мөрийг draft төлөвт оруулна.
-4. Wikipedia search API-аар `name year film` хайж, REST summary-аас poster болон эхний хоёр өгүүлбэр авна.
-5. Англи гарчиг/тайлбарыг Монгол хэл рүү хөрвүүлж, SHA-256 hash-аар TranslationCache-д хадгална.
-6. Poster болон Монгол тайлбар хоёулаа бэлэн болсон үед л live болгоно. Олдоогүй эсвэл алдаа гарсан мөр draft хэвээр үлдэж дахин оролдоно.
-7. Wikipedia болон орчуулгын 429 хариунд exponential backoff хэрэглэнэ.
+4. TMDB API `/3/movie/{tmdbId}?language=en-US` endpoint-оос англи нэр, эх тайлбар, гарсан огноо, постерын замыг татна.
+5. Нэр болон эхний хоёр өгүүлбэр тайлбарыг англиас Монгол руу хөрвүүлж, SHA-256 hash-аар TranslationCache-д хадгална.
+6. TMDB постер болон Монгол тайлбар хоёулаа бэлэн болсон үед live болгоно. Олдоогүй эсвэл алдаа гарсан мөр draft хэвээр үлдэж дахин оролдоно.
+7. TMDB болон орчуулгын 429 хариунд exponential backoff хэрэглэнэ.
 
-Орчуулгын endpoint нь LibreTranslate-compatible JSON contract ашиглана: `{ q, source: "en", target: "mn", format: "text", api_key? }`, response `{ translatedText }`.
+Орчуулгын endpoint нь LibreTranslate-compatible JSON contract ашиглана: `{ q, source: "en", target: "mn", format: "text", api_key? }`, response `{ translatedText }`. TMDB түлхүүрийг зөвхөн server-side worker ашиглана.
 
 ## Routes
 - `/`: 24 мөртэй, createdAt/id keyset pagination.
