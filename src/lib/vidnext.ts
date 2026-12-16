@@ -71,11 +71,13 @@ export async function getVidnextTrending(period: "day" | "week" | "month" = "wee
   return { ...payload, items: await enrich(Array.isArray(payload.items) ? payload.items : []) };
 }
 
-export async function getVidnextShows(): Promise<VidnextPage> {
-  const response = await fetch(`${API}/shows?sort=latest_episode`, { next: { revalidate: 900 } });
+export async function getVidnextShows(options: { lookup?: string } = {}): Promise<VidnextPage> {
+  const params = new URLSearchParams({ sort: "latest_episode", limit: "24" });
+  if (options.lookup) params.set("q", options.lookup);
+  const response = await fetch(`${API}/shows?${params}`, { next: { revalidate: 900 }, signal: AbortSignal.timeout(6500) });
   if (!response.ok) throw new Error(`Vidnext shows API error: ${response.status}`);
   const payload = await response.json() as VidnextPage;
-  return { ...payload, items: await enrich(Array.isArray(payload.items) ? payload.items : []) };
+  return { ...payload, items: Array.isArray(payload.items) ? payload.items : [] };
 }
 
 export function toMovie(item: VidnextItem, type: "movie" | "series" = "movie"): Movie {
