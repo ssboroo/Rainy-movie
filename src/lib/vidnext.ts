@@ -1,0 +1,90 @@
+import type { Movie } from "@/lib/types";
+
+const API = "https://api.vidnext.pro/v1";
+const TMDB = "https://api.themoviedb.org/3";
+
+export type VidnextItem = {
+  id: number | string;
+  imdb?: string;
+  kind?: string;
+  name: string;
+  year?: number;
+  quality?: string;
+  updated_at?: string;
+  embed?: string;
+  poster?: string | null;
+};
+export type VidnextPage = {
+  items: VidnextItem[];
+  pagination?: { total_items?: number; next?: string | null; [key: string]: unknown };
+};
+
+const memoryCache = new Map<string, { expires: number; data: VidnextPage }>();
+const TTL = 15 * 60 * 1000;
+
+async function tmdbPoster(id: number | string): Promise<string | null> {
+  const token = process.env.TMDB_API_READ_ACCESS_TOKEN || process.env.TMDB_TOKEN;
+  if (!token) return null;
+  try {
+    const response = await fetch(`${TMDB}/movie/${encodeURIComponent(String(id))}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      next: { revalidate: 3600 }
+    });
+    if (!response.ok) return null;
+    const data = await response.json() as { poster_path?: string | null };
+    return data.poster_path ? `https://image.tmdb.org/t/p/w342${data.poster_path}` : null;
+  } catch { return null; }
+}
+
+async function enrich(items: VidnextItem[]): Promise<VidnextItem[]> {
+  return Promise.all(items.map(async item => ({
+    ...item,
+    poster: item.poster || await tmdbPoster(item.id)
+  })));
+}
+
+export async function getVidnextMovies(options: {
+  page?: number; sort?: "added" | "popular" | "year"; year?: number; q?: string; slider?: boolean;
+} = {}): Promise<VidnextPage> {
+  const page = Math.max(1, Math.min(500, Math.floor(options.page || 1)));
+  const sort = options.sort || "added";
+  const params = new URLSearchParams({ page: String(page), limit: "24", sort, order: "desc" });
+  if (options.year) params.set("year", String(options.year));
+  if (options.q) params.set("q", options.q.slice(0, 100));
+  if (options.slider) params.set("slider", "1");
+  const key = params.toString();
+  const cached = memoryCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.data;
+
+  const response = await fetch(`${API}/movies?${params}`, { next: { revalidate: 900 } });
+  if (!response.ok) throw new Error(`Vidnext API error: ${response.status}`);
+  const payload = await response.json() as VidnextPage;
+  const data = { ...payload, items: await enrich(Array.isArray(payload.items) ? payload.items : []) };
+  memoryCache.set(key, { data, expires: Date.now() + TTL });
+  return data;
+}
+
+export async function getVidnextTrending(period: "day" | "week" | "month" = "week"): Promise<VidnextPage> {
+  const response = await fetch(`${API}/trending/movies?period=${period}`, { next: { revalidate: 900 } });
+  if (!response.ok) throw new Error(`Vidnext trending API error: ${response.status}`);
+  const payload = await response.json() as VidnextPage;
+  return { ...payload, items: await enrich(Array.isArray(payload.items) ? payload.items : []) };
+}
+
+export async function getVidnextShows(): Promise<VidnextPage> {
+  const response = await fetch(`${API}/shows?sort=latest_episode`, { next: { revalidate: 900 } });
+  if (!response.ok) throw new Error(`Vidnext shows API error: ${response.status}`);
+  const payload = await response.json() as VidnextPage;
+  return { ...payload, items: await enrich(Array.isArray(payload.items) ? payload.items : []) };
+}
+
+export function toMovie(item: VidnextItem, type: "movie" | "series" = "movie"): Movie {
+  return {
+    id: String(item.id),
+    imdb_id: item.imdb,
+    title: item.name,
+    year: item.year,
+    poster: item.poster || undefined,
+    type
+  };
+}
