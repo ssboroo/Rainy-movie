@@ -18,6 +18,7 @@
 6. `npm run dev`
 
 ## Environment
+- `TMDB_API_KEY`: TMDB v3 API key. Used server-side by the catalog and search integration; never expose it through `NEXT_PUBLIC_*` or commit the real key.
 - `DATABASE_URL`: PostgreSQL connection string.
 - `CRON_SECRET`: Vercel Cron endpoint-ийн Bearer secret.
 - `ADMIN_TOKEN`: /admin API хамгаалах secret. Browser-д зөвхөн админ нэвтрэх үед оруулна; source code-д хэзээ ч бүү хадгал.
@@ -54,7 +55,7 @@ Worker:
 ## Deploy to Vercel
 1. Repository-г Vercel-д холбоно.
 2. PostgreSQL provision хийгээд `DATABASE_URL` тохируулна.
-3. `CRON_SECRET`, `ADMIN_TOKEN`, `TRANSLATE_API_URL`, шаардлагатай бол `TRANSLATE_API_KEY`, `NEXT_PUBLIC_SITE_URL` тохируулна.
+3. `TMDB_API_KEY`, `CRON_SECRET`, `ADMIN_TOKEN`, `TRANSLATE_API_URL`, шаардлагатай бол `TRANSLATE_API_KEY`, `NEXT_PUBLIC_SITE_URL` тохируулна.
 4. Build command нь `prisma generate && next build`.
 5. Deploy хийсний дараа `npx prisma migrate deploy`-г production database дээр нэг удаа ажиллуулна. Vercel build автоматаар production migration ажиллуулахгүй.
 6. Cron ажиллаж эхэлсний дараа /admin дээр draft queue-г хянаж нийтэлнэ.
