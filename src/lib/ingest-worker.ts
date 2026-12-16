@@ -10,6 +10,12 @@ type WikiSummary = { title?: string; extract?: string; thumbnail?: { source?: st
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const hashText = (text: string) => createHash("sha256").update(text.trim()).digest("hex");
+function allowedEmbed(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "vidnext.pro" || url.hostname.endsWith(".vidnext.pro"));
+  } catch { return false; }
+}
 const slugify = (text: string, id: number) => {
   const base = text.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "movie";
   return `${base}-${id}`;
@@ -95,7 +101,7 @@ export async function ingestMovies(limit = 50) {
 
   for (const item of items) {
     const tmdbId = Number(item.id);
-    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 || !item.name || !item.embed) { report.skipped++; continue; }
+    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 || !item.name || !item.embed || !allowedEmbed(item.embed)) { report.skipped++; continue; }
     const exists = await prisma.movie.findUnique({ where: { tmdbId }, select: { id: true } });
     if (exists) { report.skipped++; continue; }
     const created = await prisma.movie.create({
