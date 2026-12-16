@@ -21,7 +21,7 @@ export default async function MoviePage({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const movie = await prisma.movie.findFirst({ where: { slug, status: MovieStatus.live } });
   if (!movie) notFound();
-  const title = movie.titleMn || movie.titleEn;
+  const title = movie.titleEn;
   const cast = Array.isArray(movie.cast) ? movie.cast.flatMap(person => {
     if (!person || typeof person !== "object" || Array.isArray(person) || typeof person.name !== "string") return [];
     return [{ id: String(person.id), name: person.name, role: typeof person.character === "string" ? person.character : "",
@@ -44,7 +44,6 @@ export default async function MoviePage({ params }: { params: Promise<{ slug: st
           <div className="w-32 sm:w-full"><MoviePoster tmdbId={movie.tmdbId} title={title}/></div>
           <div>
             <h1 className="text-3xl font-extrabold md:text-5xl">{title}</h1>
-            {movie.titleMn && movie.titleMn !== movie.titleEn && <p className="mt-2 text-white/55">{movie.titleEn}</p>}
             <div className="mt-4 flex flex-wrap gap-3 text-sm text-white/80">
               {movie.year && <span>{movie.year}</span>}
               {movie.runtime && <span>{movie.runtime} мин</span>}

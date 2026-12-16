@@ -19,7 +19,7 @@ export async function PATCH(request: NextRequest) {
   if (!movie) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const titleMn = body.titleMn?.trim() ?? movie.titleMn;
   const descMn = body.descMn?.trim() ?? movie.descMn;
-  if (body.action === "publish" && (!movie.posterUrl || !titleMn || !descMn)) return NextResponse.json({ error: "Poster, Mongolian title and description are required" }, { status: 422 });
+  if (body.action === "publish" && (!movie.posterUrl || !descMn)) return NextResponse.json({ error: "Poster and Mongolian description are required" }, { status: 422 });
   const updated = await prisma.movie.update({ where: { id: body.id }, data: { titleMn, descMn, status: body.action === "publish" ? MovieStatus.live : MovieStatus.draft } });
   return NextResponse.json({ item: updated });
 }

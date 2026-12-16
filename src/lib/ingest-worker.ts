@@ -8,7 +8,7 @@ const TMDB = "https://api.themoviedb.org/3";
 const TMDB_IMAGE = "https://image.tmdb.org/t/p/w500";
 const USER_AGENT = process.env.INGEST_USER_AGENT || "KINOMON/1.0 (metadata-ingest; contact: admin@rainy.studio)";
 type FeedItem = { id: number | string; imdb?: string; name: string; year?: number; quality?: string; embed?: string; updated_at?: string };
-const METADATA_VERSION = "kinomon-v3";
+const METADATA_VERSION = "kinomon-v4";
 const genreNames: Record<number, string> = {
   28: "Тулаант", 12: "Адал явдалт", 16: "Хүүхэлдэйн", 35: "Инээдмийн",
   80: "Гэмт хэрэг", 99: "Баримтат", 18: "Драм", 10751: "Гэр бүлийн",
@@ -67,10 +67,10 @@ async function fetchTMDBMovie(tmdbId: number): Promise<TMDBMovie | null> {
   return movie;
 }
 
-async function translate(text: string, kind: "title" | "synopsis"): Promise<string> {
+async function translateSynopsis(text: string): Promise<string> {
   const normalized = text.trim();
   if (!normalized) throw new Error("Cannot translate empty text");
-  const hash = hashText(METADATA_VERSION + ":" + kind + ":" + getTranslationModel() + ":" + normalized);
+  const hash = hashText(METADATA_VERSION + ":" + "synopsis:" + getTranslationModel() + ":" + normalized);
   const cached = await prisma.translationCache.findUnique({ where: { hash } });
   if (cached) return cached.targetText;
 
@@ -97,8 +97,8 @@ async function translate(text: string, kind: "title" | "synopsis"): Promise<stri
       ? {
           model: getTranslationModel(),
           messages: [
-            { role: "system", content: "You are a native Mongolian film editor. Write natural contemporary Mongolian Cyrillic (Khalkha), not literal English syntax. For a movie title, produce a concise meaningful title, preserving proper names when appropriate. For a synopsis, write polished cinematic prose with correct Mongolian grammar, spelling and case endings. Preserve every factual detail and character name; do not invent plot details or spoilers. Avoid Russian and English filler, awkward calques and unnecessary transliteration. Return only the finished Mongolian text." },
-            { role: "user", content: JSON.stringify({ kind, text: normalized }) }
+            { role: "system", content: "You are a native Mongolian film editor. Write natural contemporary Mongolian Cyrillic (Khalkha), not literal English syntax. Translate the complete film synopsis into polished cinematic prose with correct Mongolian grammar, spelling and case endings. Preserve every factual detail and character name; do not invent plot details or spoilers. Avoid Russian and English filler, awkward calques and unnecessary transliteration. Return only the finished Mongolian text." },
+            { role: "user", content: JSON.stringify({ text: normalized }) }
           ],
           temperature: 0.2
         }
@@ -163,12 +163,9 @@ async function readMovieMetadata(movie: { tmdbId: number; titleEn: string; year?
   };
 }
 
-async function localizeMovie(titleEn: string, descriptionEn: string) {
-  const [titleMn, descMn] = await Promise.all([
-    translate(titleEn, "title"),
-    descriptionEn ? translate(descriptionEn, "synopsis") : null
-  ]);
-  return { titleMn, descMn, metadataVersion: METADATA_VERSION };
+async function localizeMovie(descriptionEn: string) {
+  const descMn = descriptionEn ? await translateSynopsis(descriptionEn) : null;
+  return { descMn, metadataVersion: METADATA_VERSION };
 }
 
 export async function ingestMovies(limit = 50) {
@@ -220,14 +217,14 @@ export async function ingestMovies(limit = 50) {
   const [pending, legacy] = await Promise.all([
     prisma.movie.findMany({
       where: { status: MovieStatus.draft, OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
-      take: 4, orderBy: { createdAt: "asc" }
+      take: 12, orderBy: { createdAt: "asc" }
     }),
     prisma.movie.findMany({
       where: { status: MovieStatus.live, AND: [
         { OR: [{ metadataVersion: null }, { metadataVersion: { not: METADATA_VERSION } }] },
         { OR: [{ retryAt: null }, { retryAt: { lte: now } }] }
       ] },
-      take: 4, orderBy: { updatedAt: "asc" }
+      take: 12, orderBy: { updatedAt: "asc" }
     })
   ]);
   const queue = Array.from({ length: Math.max(pending.length, legacy.length) },
@@ -245,7 +242,7 @@ export async function ingestMovies(limit = 50) {
       const { descriptionEn, ...metadata } = details;
       const stored = await prisma.movie.updateMany({ where: { id: movie.id, retryAt: lease }, data: metadata });
       if (!stored.count) continue;
-      const localized = await localizeMovie(metadata.titleEn, descriptionEn);
+      const localized = await localizeMovie(descriptionEn);
       const saved = await prisma.movie.updateMany({
         where: { id: movie.id, retryAt: lease },
         data: { ...localized, status: MovieStatus.live, retryAt: null, ingestTries: 0 }
@@ -263,7 +260,15 @@ export async function ingestMovies(limit = 50) {
     }
   }
 
-  return report;
+  const [pendingRefresh, pendingImport] = await Promise.all([
+    prisma.movie.count({ where: {
+      status: MovieStatus.live,
+      OR: [{ metadataVersion: null }, { metadataVersion: { not: METADATA_VERSION } }]
+    } }),
+    prisma.movie.count({ where: { status: MovieStatus.draft } })
+  ]);
+
+  return { ...report, pendingRefresh, pendingImport };
 }
 
 export async function regenerateMovieMetadata(id: string) {
@@ -273,6 +278,6 @@ export async function regenerateMovieMetadata(id: string) {
   if (!details) throw new Error("TMDB metadata unavailable");
   const { descriptionEn, ...metadata } = details;
   await prisma.movie.update({ where: { id }, data: metadata });
-  const localized = await localizeMovie(metadata.titleEn, descriptionEn);
+  const localized = await localizeMovie(descriptionEn);
   return prisma.movie.update({ where: { id }, data: { ...localized, status: MovieStatus.live, retryAt: null, ingestTries: 0 } });
 }
