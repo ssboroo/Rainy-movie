@@ -51,13 +51,19 @@ async function translate(text: string): Promise<string> {
   const endpoint = process.env.TRANSLATE_API_URL;
   if (!endpoint) throw new Error("TRANSLATE_API_URL is required for en→mn translation");
   // LibreTranslate-compatible endpoint; all translation calls happen in this worker only.
-  const translated = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
-    body: JSON.stringify({ q: normalized, source: "en", target: "mn", format: "text", api_key: process.env.TRANSLATE_API_KEY || undefined }),
-    signal: AbortSignal.timeout(20000)
-  });
-  if (!translated.ok) throw new Error(`Translation failed: ${translated.status}`);
+  let translated: Response | null = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    translated = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
+      body: JSON.stringify({ q: normalized, source: "en", target: "mn", format: "text", api_key: process.env.TRANSLATE_API_KEY || undefined }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (translated.status !== 429) break;
+    const retryAfter = Number(translated.headers.get("retry-after") || 0);
+    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1000 * 2 ** attempt));
+  }
+  if (!translated || !translated.ok) throw new Error(`Translation failed: ${translated?.status || "rate limit"}`);
   const result = await translated.json() as { translatedText?: string };
   if (!result.translatedText?.trim()) throw new Error("Translation provider returned an empty translation");
   await prisma.translationCache.upsert({ where: { hash }, create: { hash, sourceText: normalized, targetText: result.translatedText.trim() }, update: { targetText: result.translatedText.trim() } });
