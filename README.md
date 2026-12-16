@@ -85,10 +85,10 @@ Northflank-д шилжсэний дараа Vercel Cron ашиглахгүй. `v
 
 ## Manual validation
 - Production PostgreSQL, migration, cron secret болон translation provider тохируулах.
-- Vercel account-ийн Cron frequency болон function duration-ийн plan хязгаарыг шалгах. 50 item ingest нь TMDB/translation response-оос хамаарч 60 секундээс урт үргэлжилж болно.
+- Northflank Scheduled Job-ийн timeout болон concurrency хязгаарыг шалгах. 50 item ingest нь TMDB/translation response-оос хамаарч 60 секундээс урт үргэлжилж болно.
 - Vidnext болон BingeAPI embed эрх, ажиллагаа, контентын лицензийг баталгаажуулах.
 - Орчуулгын чанарыг Монгол редактороор шалгуулах.
-- Production build, typecheck, ingest dry-run болон iframe fallback-ийг бодит браузерт шалгах.
+- Northflank container build, production migration, Scheduled Job-ийн 20 минутын давтамж, ingest log болон iframe fallback-ийг бодит браузерт шалгах.
 
 ## Content rights
 Vidnext/BingeAPI embed endpoint-ууд нь өөрөө контент түгээх эрх олгохгүй. Зөвхөн эзэмшдэг, лицензтэй эсвэл ашиглах эрхтэй видео эх сурвалжийг нийтэлнэ. TMDB metadata болон зураг нь TMDB-ийн API нөхцөл, attribution шаардлагад захирагдана.
