@@ -1,0 +1,140 @@
+import { createHash } from "node:crypto";
+import { Prisma, MovieStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+
+const VIDNEXT = "https://api.vidnext.pro/v1";
+const WIKI = "https://en.wikipedia.org/w/api.php";
+const USER_AGENT = process.env.INGEST_USER_AGENT || "RAINY-MOVIE/1.0 (metadata-ingest; contact: admin@rainy.studio)";
+type FeedItem = { id: number | string; imdb?: string; name: string; year?: number; quality?: string; embed?: string; updated_at?: string };
+type WikiSummary = { title?: string; extract?: string; thumbnail?: { source?: string }; originalimage?: { source?: string } };
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const hashText = (text: string) => createHash("sha256").update(text.trim()).digest("hex");
+const slugify = (text: string, id: number) => {
+  const base = text.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "movie";
+  return `${base}-${id}`;
+};
+
+async function fetchWithBackoff(url: string, attempts = 5): Promise<Response> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const response = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+    if (response.status !== 429) return response;
+    const retryAfter = Number(response.headers.get("retry-after") || 0);
+    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1000 * 2 ** attempt));
+  }
+  throw new Error("Upstream rate limit: retry budget exhausted");
+}
+
+async function wikipedia(name: string, year?: number): Promise<{ title: string; summary: WikiSummary } | null> {
+  const query = `${name} ${year || ""} film`.trim();
+  const searchUrl = new URL(WIKI);
+  searchUrl.search = new URLSearchParams({ action: "query", list: "search", srsearch: query, srlimit: "5", format: "json", origin: "*" }).toString();
+  const search = await fetchWithBackoff(searchUrl.toString());
+  if (!search.ok) return null;
+  const data = await search.json() as { query?: { search?: Array<{ title: string }> } };
+  const candidates = data.query?.search || [];
+  for (const candidate of candidates) {
+    const title = encodeURIComponent(candidate.title.replace(/ /g, "_"));
+    const response = await fetchWithBackoff(`https://en.wikipedia.org/api/rest_v1/page/summary/${title}`);
+    if (!response.ok) continue;
+    const summary = await response.json() as WikiSummary;
+    if (summary.extract && summary.extract.length > 80) return { title: candidate.title, summary };
+  }
+  return null;
+}
+
+async function translate(text: string): Promise<string> {
+  const normalized = text.trim();
+  const hash = hashText(normalized);
+  const cached = await prisma.translationCache.findUnique({ where: { hash } });
+  if (cached) return cached.targetText;
+  const endpoint = process.env.TRANSLATE_API_URL;
+  if (!endpoint) throw new Error("TRANSLATE_API_URL is required for en→mn translation");
+  const response = await fetchWithBackoff(endpoint, 4);
+  // LibreTranslate-compatible endpoint. Translation requests are POSTed separately.
+  const translated = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
+    body: JSON.stringify({ q: normalized, source: "en", target: "mn", format: "text", api_key: process.env.TRANSLATE_API_KEY || undefined }),
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!translated.ok) throw new Error(`Translation failed: ${translated.status}`);
+  const result = await translated.json() as { translatedText?: string };
+  if (!result.translatedText?.trim()) throw new Error("Translation provider returned an empty translation");
+  await prisma.translationCache.upsert({ where: { hash }, create: { hash, sourceText: normalized, targetText: result.translatedText.trim() }, update: { targetText: result.translatedText.trim() } });
+  return result.translatedText.trim();
+}
+
+function firstTwoSentences(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const matches = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+  return matches.slice(0, 2).join(" ").trim();
+}
+
+async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: number | null }): Promise<{ titleMn: string; descMn: string; posterUrl: string; descSource: string } | null> {
+  const found = await wikipedia(movie.titleEn, movie.year || undefined);
+  if (!found) return null;
+  const description = firstTwoSentences(found.summary.extract || "");
+  const posterUrl = found.summary.originalimage?.source || found.summary.thumbnail?.source;
+  if (!posterUrl || !description) return null;
+  const [titleMn, descMn] = await Promise.all([translate(movie.titleEn), translate(description)]);
+  return { titleMn, descMn, posterUrl, descSource: `https://en.wikipedia.org/wiki/${encodeURIComponent(found.title.replace(/ /g, "_"))}` };
+}
+
+export async function ingestMovies(limit = 50) {
+  const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${Math.min(50, Math.max(1, limit))}&page=1`);
+  if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
+  const payload = await response.json() as { items?: FeedItem[] };
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0 };
+
+  for (const item of items) {
+    const tmdbId = Number(item.id);
+    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0 || !item.name || !item.embed) { report.skipped++; continue; }
+    const exists = await prisma.movie.findUnique({ where: { tmdbId }, select: { id: true } });
+    if (exists) { report.skipped++; continue; }
+    const created = await prisma.movie.create({
+      data: {
+        tmdbId, imdb: item.imdb || null, slug: slugify(item.name, tmdbId),
+        titleEn: item.name, year: item.year || null, quality: item.quality || null,
+        embedUrl: item.embed, status: MovieStatus.draft
+      }
+    });
+    report.inserted++;
+    try {
+      const metadata = await enrichMovie({ tmdbId, titleEn: item.name, year: item.year });
+      if (!metadata) {
+        await prisma.movie.update({ where: { id: created.id }, data: { retryAt: new Date(Date.now() + 20 * 60 * 1000), ingestTries: 1 } });
+        report.queued++;
+      } else {
+        await prisma.movie.update({ where: { id: created.id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
+        report.published++;
+      }
+    } catch (error) {
+      await prisma.movie.update({ where: { id: created.id }, data: { retryAt: new Date(Date.now() + 20 * 60 * 1000), ingestTries: 1 } });
+      report.errors++;
+    }
+    await sleep(1200);
+  }
+
+  const retries = await prisma.movie.findMany({ where: { status: MovieStatus.draft, retryAt: { lte: new Date() } }, take: 20, orderBy: { retryAt: "asc" } });
+  for (const movie of retries) {
+    try {
+      const metadata = await enrichMovie(movie);
+      if (metadata) {
+        await prisma.movie.update({ where: { id: movie.id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
+        report.published++;
+      } else {
+        const tries = movie.ingestTries + 1;
+        await prisma.movie.update({ where: { id: movie.id }, data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(24 * 60, 20 * 2 ** tries) * 60 * 1000) } });
+        report.queued++;
+      }
+    } catch {
+      const tries = movie.ingestTries + 1;
+      await prisma.movie.update({ where: { id: movie.id }, data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(24 * 60, 20 * 2 ** tries) * 60 * 1000) } });
+      report.errors++;
+    }
+    await sleep(1200);
+  }
+  return report;
+}
