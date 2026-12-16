@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
 
   const endpoint = process.env.SUBTITLE_API_URL || process.env.TRANSLATE_API_URL;
   const key = process.env.SUBTITLE_API_KEY || process.env.TRANSLATE_API_KEY;
-  const model = process.env.SUBTITLE_MODEL || getTranslationModel();
+  const model = getTranslationModel(endpoint, process.env.SUBTITLE_MODEL || process.env.TRANSLATE_MODEL);
   if (!endpoint || !key) return NextResponse.json({ error: "Орчуулгын үйлчилгээ тохируулагдаагүй байна." }, { status: 503 });
 
   // Each browser request handles a bounded portion of a feature-length file.

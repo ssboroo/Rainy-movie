@@ -76,10 +76,11 @@ async function translate(text: string, kind: "title" | "synopsis"): Promise<stri
 
   const endpoint = process.env.TRANSLATE_API_URL;
   const apiKey = process.env.TRANSLATE_API_KEY;
-  if (!endpoint || !apiKey) throw new Error("OpenRouter TRANSLATE_API_URL and TRANSLATE_API_KEY are required");
+  if (!endpoint || !apiKey) throw new Error("TRANSLATE_API_URL and TRANSLATE_API_KEY are required");
 
   const url = new URL(endpoint);
   const isOpenRouter = url.hostname === "openrouter.ai";
+  const isChatCompletions = isOpenRouter || url.pathname.replace(/\/$/, "").endsWith("/chat/completions");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "User-Agent": USER_AGENT,
@@ -92,7 +93,7 @@ async function translate(text: string, kind: "title" | "synopsis"): Promise<stri
 
   let translated: Response | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const body = isOpenRouter
+    const body = isChatCompletions
       ? {
           model: getTranslationModel(),
           messages: [
@@ -115,8 +116,7 @@ async function translate(text: string, kind: "title" | "synopsis"): Promise<stri
   }
 
   if (!translated || !translated.ok) {
-    const detail = translated ? (await translated.text()).slice(0, 500) : "request failed";
-    throw new Error(`Translation failed: ${translated?.status || "unknown"} ${detail}`);
+    throw new Error(`Translation failed: HTTP ${translated?.status || "unknown"}`);
   }
 
   const result = await translated.json() as {
@@ -140,22 +140,17 @@ async function translate(text: string, kind: "title" | "synopsis"): Promise<stri
   return targetText;
 }
 
-async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: number | null }) {
+async function readMovieMetadata(movie: { tmdbId: number; titleEn: string; year?: number | null }) {
   const source = await fetchTMDBMovie(movie.tmdbId);
   if (!source) return null;
   const titleEn = (source.title || source.original_title || movie.titleEn).trim();
   const descriptionEn = source.overview?.trim() || "";
   const posterUrl = source.poster_path ? `${TMDB_IMAGE}${source.poster_path}` : "";
   if (!titleEn) return null;
-  if (!process.env.TRANSLATE_API_URL?.trim() || !process.env.TRANSLATE_API_KEY?.trim()) {
-    throw new Error("OpenRouter TRANSLATE_API_URL and TRANSLATE_API_KEY are required; refusing to publish untranslated metadata");
-  }
-  const [titleMn, descMn] = await Promise.all([translate(titleEn, "title"), descriptionEn ? translate(descriptionEn, "synopsis") : null]);
   const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
   return {
-    titleEn, titleMn, descMn, posterUrl: posterUrl || null, year,
+    titleEn, descriptionEn, posterUrl: posterUrl || null, year,
     descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`,
-    metadataVersion: METADATA_VERSION,
     backdropUrl: source.backdrop_path ? `https://image.tmdb.org/t/p/w1280${source.backdrop_path}` : null,
     runtime: source.runtime || null,
     rating: source.vote_count ? source.vote_average ?? null : null,
@@ -166,6 +161,14 @@ async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: numb
       image: person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : null
     }))
   };
+}
+
+async function localizeMovie(titleEn: string, descriptionEn: string) {
+  const [titleMn, descMn] = await Promise.all([
+    translate(titleEn, "title"),
+    descriptionEn ? translate(descriptionEn, "synopsis") : null
+  ]);
+  return { titleMn, descMn, metadataVersion: METADATA_VERSION };
 }
 
 export async function ingestMovies(limit = 50) {
@@ -237,11 +240,15 @@ export async function ingestMovies(limit = 50) {
     });
     if (!claimed.count) continue;
     try {
-      const metadata = await enrichMovie(movie);
-      if (!metadata) throw new Error("TMDB мэдээлэл олдсонгүй");
+      const details = await readMovieMetadata(movie);
+      if (!details) throw new Error("TMDB мэдээлэл олдсонгүй");
+      const { descriptionEn, ...metadata } = details;
+      const stored = await prisma.movie.updateMany({ where: { id: movie.id, retryAt: lease }, data: metadata });
+      if (!stored.count) continue;
+      const localized = await localizeMovie(metadata.titleEn, descriptionEn);
       const saved = await prisma.movie.updateMany({
         where: { id: movie.id, retryAt: lease },
-        data: { ...metadata, status: MovieStatus.live, retryAt: null, ingestTries: 0 }
+        data: { ...localized, status: MovieStatus.live, retryAt: null, ingestTries: 0 }
       });
       report.published += saved.count;
     } catch (error) {
@@ -262,7 +269,10 @@ export async function ingestMovies(limit = 50) {
 export async function regenerateMovieMetadata(id: string) {
   const movie = await prisma.movie.findUnique({ where: { id } });
   if (!movie) throw new Error("Movie not found");
-  const metadata = await enrichMovie(movie);
-  if (!metadata) throw new Error("TMDB metadata unavailable");
-  return prisma.movie.update({ where: { id }, data: { ...metadata, status: MovieStatus.live, retryAt: null, ingestTries: 0 } });
+  const details = await readMovieMetadata(movie);
+  if (!details) throw new Error("TMDB metadata unavailable");
+  const { descriptionEn, ...metadata } = details;
+  await prisma.movie.update({ where: { id }, data: metadata });
+  const localized = await localizeMovie(metadata.titleEn, descriptionEn);
+  return prisma.movie.update({ where: { id }, data: { ...localized, status: MovieStatus.live, retryAt: null, ingestTries: 0 } });
 }
