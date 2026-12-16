@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/manrope";
 import "./globals.css";
+import DonationFooter from "@/components/donation-footer";
 
 export const metadata: Metadata = {
   title: "KINOMON — Монгол киноны сан",
@@ -9,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="mn"><body>{children}<footer className="border-t border-white/10 px-4 py-6 text-center text-[11px] text-white/35">This product uses the TMDB API but is not endorsed or certified by TMDB.</footer></body></html>;
+  return <html lang="mn"><body>{children}<DonationFooter/></body></html>;
 }

@@ -168,26 +168,37 @@ async function localizeMovie(descriptionEn: string) {
   return { descMn, metadataVersion: METADATA_VERSION };
 }
 
-export async function ingestMovies(limit = 50) {
+export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5) {
   if (!process.env.TMDB_API_KEY && !process.env.TMDB_API_READ_ACCESS_TOKEN) {
     throw new Error("TMDB_API_KEY or TMDB_API_READ_ACCESS_TOKEN is required");
   }
 
   const now = new Date();
-  let items: FeedItem[] = [];
-  let feedError: string | null = null;
-  try {
-    const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${Math.min(50, Math.max(1, limit))}&page=1`);
-    if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
-    const payload = await response.json() as { items?: FeedItem[] };
-    if (!Array.isArray(payload.items)) throw new Error("Invalid Vidnext feed");
-    items = payload.items;
-  } catch (error) {
-    feedError = error instanceof Error ? error.message : String(error);
+  const items: FeedItem[] = [];
+  const pageSize = Math.min(50, Math.max(1, limit));
+  const feedErrors: string[] = [];
+  let pagesFetched = 0;
+  for (let page = startPage; page < startPage + pageCount; page++) {
+    if (Date.now() - now.getTime() > 60_000) break;
+    try {
+      const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${pageSize}&page=${page}`, {}, 2);
+      if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
+      const payload = await response.json() as { items?: FeedItem[] };
+      if (!Array.isArray(payload.items)) throw new Error("Invalid Vidnext feed");
+      pagesFetched++;
+      items.push(...payload.items);
+      if (payload.items.length < pageSize) break;
+    } catch (error) {
+      feedErrors.push(`page ${page}: ${error instanceof Error ? error.message : String(error)}`);
+      break;
+    }
   }
   const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0, errorDetails: [] as string[], skipReasons: { invalidId: 0, missingName: 0, missingEmbed: 0, rejectedEmbedHost: 0, alreadyExists: 0 }, sampleItems: [] as Array<{ keys: string[]; id: string; name: string; embedHost: string | null }> };
 
-  if (feedError) { report.errors++; report.errorDetails.push(feedError); }
+  report.errors += feedErrors.length;
+  report.errorDetails.push(...feedErrors);
+  let catalogPublished = 0;
+  let translationPaused = false;
 
   for (const item of items) {
     const tmdbId = Number(item.id);
@@ -217,14 +228,14 @@ export async function ingestMovies(limit = 50) {
   const [pending, legacy] = await Promise.all([
     prisma.movie.findMany({
       where: { status: MovieStatus.draft, OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
-      take: 12, orderBy: { createdAt: "asc" }
+      take: 65, orderBy: { createdAt: "asc" }
     }),
     prisma.movie.findMany({
       where: { status: MovieStatus.live, AND: [
         { OR: [{ metadataVersion: null }, { metadataVersion: { not: METADATA_VERSION } }] },
         { OR: [{ retryAt: null }, { retryAt: { lte: now } }] }
       ] },
-      take: 12, orderBy: { updatedAt: "asc" }
+      take: 8, orderBy: { updatedAt: "asc" }
     })
   ]);
   const queue = Array.from({ length: Math.max(pending.length, legacy.length) },
@@ -240,8 +251,19 @@ export async function ingestMovies(limit = 50) {
       const details = await readMovieMetadata(movie);
       if (!details) throw new Error("TMDB мэдээлэл олдсонгүй");
       const { descriptionEn, ...metadata } = details;
-      const stored = await prisma.movie.updateMany({ where: { id: movie.id, retryAt: lease }, data: metadata });
+      const stored = await prisma.movie.updateMany({
+        where: { id: movie.id, retryAt: lease },
+        data: { ...metadata, status: MovieStatus.live }
+      });
       if (!stored.count) continue;
+      if (movie.status === MovieStatus.draft) catalogPublished += stored.count;
+      if (translationPaused && descriptionEn) {
+        await prisma.movie.updateMany({ where: { id: movie.id, retryAt: lease }, data: {
+          retryAt: new Date(Date.now() + 20 * 60_000)
+        } });
+        report.queued++;
+        continue;
+      }
       const localized = await localizeMovie(descriptionEn);
       const saved = await prisma.movie.updateMany({
         where: { id: movie.id, retryAt: lease },
@@ -249,6 +271,9 @@ export async function ingestMovies(limit = 50) {
       });
       report.published += saved.count;
     } catch (error) {
+      if (error instanceof Error && /^Translation failed: HTTP (401|403|429)$/.test(error.message)) {
+        translationPaused = true;
+      }
       const tries = movie.ingestTries + 1;
       await prisma.movie.updateMany({
         where: { id: movie.id, retryAt: lease },
@@ -268,7 +293,7 @@ export async function ingestMovies(limit = 50) {
     prisma.movie.count({ where: { status: MovieStatus.draft } })
   ]);
 
-  return { ...report, pendingRefresh, pendingImport };
+  return { ...report, pagesFetched, catalogPublished, pendingRefresh, pendingImport };
 }
 
 export async function regenerateMovieMetadata(id: string) {

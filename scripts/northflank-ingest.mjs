@@ -7,6 +7,9 @@ if (!appUrl || !secret) {
 }
 
 const endpoint = new URL("/api/cron/ingest", appUrl);
+if (process.env.INGEST_START_PAGE) endpoint.searchParams.set("page", process.env.INGEST_START_PAGE);
+if (process.env.INGEST_PAGE_COUNT) endpoint.searchParams.set("pages", process.env.INGEST_PAGE_COUNT);
+
 const response = await fetch(endpoint, {
   method: "GET",
   headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
