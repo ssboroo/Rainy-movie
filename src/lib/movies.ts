@@ -16,7 +16,8 @@ export async function getLiveMovies(cursor?: string) {
   const rows = await prisma.movie.findMany({
     where: { status: MovieStatus.live, ...(cursorDate && cursorId ? { OR: [{ createdAt: { lt: cursorDate } }, { createdAt: cursorDate, id: { lt: cursorId } }] } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: PAGE_SIZE + 1
+    take: PAGE_SIZE + 1,
+    select: { id: true, tmdbId: true, slug: true, titleMn: true, titleEn: true, year: true, createdAt: true }
   });
   const hasMore = rows.length > PAGE_SIZE;
   const items = rows.slice(0, PAGE_SIZE);
