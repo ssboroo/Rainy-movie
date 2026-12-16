@@ -33,7 +33,7 @@ model Movie {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
-  @@index([status, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([views(sort: Desc)])
   @@index([retryAt])
   @@index([titleMn])
