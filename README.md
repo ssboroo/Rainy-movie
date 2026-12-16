@@ -1,53 +1,70 @@
 # RAINY MOVIE
 
-Premium cinematic movie and TV discovery platform with a Mongolian-first interface, inspired by the approved black-and-gold RAINY MOVIE brand direction.
+Монгол хэл дээрх киноны каталог, Wikipedia metadata ingest, редакторын хяналттай нийтлэл, PostgreSQL хайлт болон олон сервертэй iframe тоглуулагч.
 
-## Stack
-- Next.js 15 App Router + TypeScript
-- Tailwind CSS v4
-- TMDB API: trending, popular, top-rated, upcoming, now-playing, TV catalogs, search, posters and title details
-- Cinemeta: optional community metadata/search fallback
-- OMDb: optional title search enrichment
-- Supabase: authentication, cloud watchlist and watch progress (configure separately)
+## Архитектур
+- Next.js 15 App Router + TypeScript + Tailwind CSS v4.
+- PostgreSQL + Prisma ORM.
+- Vercel deployment болон 20 минут тутмын Cron.
+- Browser upstream Vidnext/Wikipedia/translation API руу шууд хүсэлт явуулахгүй. Каталог ба постерын өгөгдлийг server-side route-уудаар дамжуулна.
+- Express/Vite тусдаа runtime болгон оруулаагүй: энэ repository болон Vercel deployment нь нэг Next.js application. Worker нь Node.js runtime бүхий хамгаалалттай Next route-аар ажиллана.
 
 ## Local setup
-1. Install Node.js 20+.
-2. Run `npm install`.
-3. Copy `.env.example` to `.env.local`.
-4. Add API credentials (see below).
-5. Run `npm run dev`, then open http://localhost:3000.
+1. Node.js 20+ болон PostgreSQL бэлдэнэ.
+2. `npm install`
+3. `.env.example` файлыг `.env.local` болгон хуулж утгуудыг тохируулна.
+4. `npx prisma generate`
+5. `npm run db:migrate`
+6. `npm run dev`
 
-## API credentials
-- `TMDB_API_READ_ACCESS_TOKEN` (recommended) or `TMDB_API_KEY`: required for the full TMDB catalog. Create a key in your TMDB account API settings.
-- `OMDB_API_KEY`: optional; used to enrich title search results.
-- `CINEMETA_BASE_URL`: optional community metadata fallback.
-- Supabase environment variables are required for account login and cloud watchlist.
+## Environment
+- `DATABASE_URL`: PostgreSQL connection string.
+- `CRON_SECRET`: Vercel Cron endpoint-ийн Bearer secret.
+- `ADMIN_TOKEN`: /admin API хамгаалах secret. Browser-д зөвхөн админ нэвтрэх үед оруулна; source code-д хэзээ ч бүү хадгал.
+- `TRANSLATE_API_URL`: LibreTranslate-compatible POST /translate endpoint.
+- `TRANSLATE_API_KEY`: орчуулгын үйлчилгээ key шаарддаг бол.
+- `INGEST_USER_AGENT`: Wikipedia хүсэлтэд ашиглах танигдах User-Agent.
+- `NEXT_PUBLIC_SITE_URL`: sitemap болон metadata-ийн canonical domain.
 
-TMDB provides paginated catalog endpoints. The app fetches pages on demand instead of trying to download the entire global database into one request. The API supports up to 500 pages per upstream list endpoint; availability and results depend on provider coverage and terms. There is no single public API that contains every movie ever made.
+## Ingest worker
+Vercel Cron нь `/api/cron/ingest` endpoint-ийг 20 минут тутам дуудаж, `Authorization: Bearer <CRON_SECRET>` шаарддаг.
 
-## Catalog endpoints
-- `/api/catalog?type=movie&kind=trending&page=1`
-- `/api/catalog?type=movie&kind=popular&page=1`
-- `/api/catalog?type=movie&kind=top_rated&page=1`
-- `/api/catalog?type=movie&kind=upcoming&page=1`
-- `/api/catalog?type=series&kind=trending&page=1`
-- `/api/search?q=interstellar&type=movie&page=1`
+Worker:
+1. `https://api.vidnext.pro/v1/movies?sort=added&limit=50&page=1` татна.
+2. `tmdbId` өмнө бүртгэгдсэн бол алгасна.
+3. Шинэ мөрийг draft төлөвт оруулна.
+4. Wikipedia search API-аар `name year film` хайж, REST summary-аас poster болон эхний хоёр өгүүлбэр авна.
+5. Англи гарчиг/тайлбарыг Монгол хэл рүү хөрвүүлж, SHA-256 hash-аар TranslationCache-д хадгална.
+6. Poster болон Монгол тайлбар хоёулаа бэлэн болсон үед л live болгоно. Олдоогүй эсвэл алдаа гарсан мөр draft хэвээр үлдэж дахин оролдоно.
+7. Wikipedia болон орчуулгын 429 хариунд exponential backoff хэрэглэнэ.
 
-## Validation
-- `npm run typecheck`
-- `npm run build`
-- `npm run lint`
+Орчуулгын endpoint нь LibreTranslate-compatible JSON contract ашиглана: `{ q, source: "en", target: "mn", format: "text", api_key? }`, response `{ translatedText }`.
 
-## Content, licensing and attribution
-TMDB metadata and images are subject to TMDB's terms and attribution requirements. This product uses the TMDB API but is not endorsed or certified by TMDB. IMDb's commercial Graph API requires AWS Data Exchange subscription/access and is not enabled by default. Metadata APIs do not grant rights to stream full-length films. The app must only embed video sources that the operator owns, licenses, or is otherwise authorized to use; it does not scrape or proxy unauthorized streams.
+## Routes
+- `/`: 24 мөртэй, createdAt/id keyset pagination.
+- `/kino/[slug]`: киноны дэлгэрэнгүй ба Vidnext/BingeAPI player.
+- `/iluu-uzsen`: хамгийн их үзсэн.
+- `/search?q=`: PostgreSQL full-text + ILIKE хайлт.
+- `/admin`: draft queue, Монгол гарчиг/тайлбар засах, нийтлэх, metadata дахин үүсгэх.
+- `/sitemap.xml`: зөвхөн live мөрүүд.
+- `/api/cron/ingest`: хамгаалалттай ingest.
+- `/api/movies`: keyset catalog API.
+- `/api/poster/[tmdbId]`: Wikimedia poster-ийн server-side proxy.
 
-## Current catalog features
-- [x] Cinematic black-and-gold RAINY MOVIE responsive homepage
-- [x] Paginated TMDB movie and TV catalogs
-- [x] Trending, popular, top-rated, upcoming and airing categories
-- [x] Search across TMDB and optional Cinemeta / OMDb
-- [x] TMDB-backed detail lookup and poster/backdrop images
-- [x] Watchlist UI and Supabase API foundation
-- [x] Authorized iframe player foundation
-- [ ] Configure production API keys and Supabase project secrets
-- [ ] Verify CI typecheck/build and deploy to Vercel
+## Deploy to Vercel
+1. Repository-г Vercel-д холбоно.
+2. PostgreSQL provision хийгээд `DATABASE_URL` тохируулна.
+3. `CRON_SECRET`, `ADMIN_TOKEN`, `TRANSLATE_API_URL`, шаардлагатай бол `TRANSLATE_API_KEY`, `NEXT_PUBLIC_SITE_URL` тохируулна.
+4. Build command нь `prisma generate && next build`.
+5. Deploy хийсний дараа `npx prisma migrate deploy`-г production database дээр нэг удаа ажиллуулна. Vercel build автоматаар production migration ажиллуулахгүй.
+6. Cron ажиллаж эхэлсний дараа /admin дээр draft queue-г хянаж нийтэлнэ.
+
+## Manual validation
+- Production PostgreSQL, migration, cron secret болон translation provider тохируулах.
+- Vercel account-ийн Cron frequency болон function duration-ийн plan хязгаарыг шалгах. 50 item ingest нь Wikipedia/translation response-оос хамаарч 60 секундээс урт үргэлжилж болно.
+- Vidnext болон BingeAPI embed эрх, ажиллагаа, контентын лицензийг баталгаажуулах.
+- Орчуулгын чанарыг Монгол редактороор шалгуулах.
+- Production build, typecheck, ingest dry-run болон iframe fallback-ийг бодит браузерт шалгах.
+
+## Content rights
+Vidnext/BingeAPI embed endpoint-ууд нь өөрөө контент түгээх эрх олгохгүй. Зөвхөн эзэмшдэг, лицензтэй эсвэл ашиглах эрхтэй видео эх сурвалжийг нийтэлнэ. Wikipedia metadata болон зураг нь тухайн эх сурвалжийн лиценз, атрибуцийн нөхцөлд захирагдана.
