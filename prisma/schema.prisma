@@ -1,0 +1,48 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MovieStatus {
+  draft
+  live
+  broken
+}
+
+model Movie {
+  id          String      @id @default(cuid())
+  tmdbId      Int         @unique
+  imdb        String?
+  slug        String      @unique
+  titleEn     String
+  titleMn     String?
+  year        Int?
+  quality     String?
+  embedUrl    String
+  posterUrl   String?
+  descMn      String?
+  descSource  String?
+  status      MovieStatus @default(draft)
+  views       Int         @default(0)
+  retryAt     DateTime?
+  ingestTries Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([views(sort: Desc)])
+  @@index([retryAt])
+  @@index([titleMn])
+  @@index([titleEn])
+}
+
+model TranslationCache {
+  hash        String   @id
+  sourceText  String   @db.Text
+  targetText  String   @db.Text
+  createdAt   DateTime @default(now())
+}
