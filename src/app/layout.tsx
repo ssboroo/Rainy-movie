@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="mn"><body>{children}</body></html>;
+  return <html lang="mn"><body>{children}<footer className="border-t border-white/10 px-4 py-6 text-center text-[11px] text-white/35">This product uses the TMDB API but is not endorsed or certified by TMDB.</footer></body></html>;
 }
