@@ -23,15 +23,17 @@ export default function MovieHero({ slides }: { slides: Slide[] }) {
   const move = (offset: number) => setIndex(current => (current + offset + count) % count);
 
   return (
-    <section aria-label="Шинэ кинонууд" className="relative isolate flex min-h-[min(660px,76svh)] items-end overflow-hidden bg-[#130c10]"
+    <section aria-label="Шинэ, тренд кино" className="relative isolate flex min-h-[min(660px,76svh)] items-end overflow-hidden bg-[#130c10]"
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-      onFocusCapture={() => setPaused(true)}>
+      onFocusCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHovered(true); }}
+      onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHovered(false); }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img key={slide.image} src={slide.image} alt="" fetchPriority={index === 0 ? "high" : "auto"}
         className="absolute inset-0 -z-20 h-full w-full object-cover object-[65%_center]" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#08090c] via-[#08090c]/75 to-transparent md:bg-gradient-to-r md:from-[#08090c] md:via-[#08090c]/75" />
       <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-end justify-between gap-6 px-5 pb-10 pt-32 md:px-8 md:pb-16">
         <div className="max-w-2xl">
+          <p className="mb-2 text-xs font-extrabold text-red-300">Шинэ, тренд кино</p>
           <p className="mb-3 text-sm font-semibold text-white/75">{[slide.year, ...slide.genres.slice(0, 3)].filter(Boolean).join(" · ")}</p>
           <h1 className="text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-7xl">{slide.title}</h1>
           {slide.description && <p className="mt-4 line-clamp-3 max-w-xl text-sm leading-7 text-white/80 md:text-base">{slide.description}</p>}

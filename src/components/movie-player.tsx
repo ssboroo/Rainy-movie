@@ -48,7 +48,7 @@ export default function MoviePlayer({ tmdbId, embedUrl, title }: Props) {
     </div>
     <FullscreenPlayer>
     {failed ? <div className="flex h-full flex-col items-center justify-center gap-4 rounded-xl border border-white/10 bg-[#111319] p-6 text-center"><p>Видео тоглуулах сервер холбогдсонгүй.</p><button onClick={() => { setFailed(false); switchSource(source === "primary" ? "backup" : "primary"); }} className="rounded-md bg-[#e50914] px-5 py-3 text-sm font-bold">Нөгөө серверээр оролдох</button><button onClick={closeError} className="text-xs text-white/45">Хуудасны байрлалыг хадгалах</button></div> :
-        <iframe key={source} src={src} title={title} className="h-full w-full" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={clearTimer} onError={() => { if (source === "primary") switchSource("backup"); else setFailed(true); }}/>
+        <iframe key={source} src={src} title={title} className="h-full w-full" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={clearTimer} onError={() => { if (source === "primary") switchSource("backup"); else setFailed(true); }}/>
     }
     </FullscreenPlayer>
   </section>;

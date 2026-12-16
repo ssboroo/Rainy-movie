@@ -63,7 +63,7 @@ export default async function SeriesDetail({ params, searchParams }: {
       </ol>}
       {episode && <p className="my-3 text-sm text-white/75">{episode.name}</p>}
       {embed ? <FullscreenPlayer><iframe key={embed} className="h-full w-full" src={embed} title={`${item.name} · ${episode?.name}`}
-        allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></FullscreenPlayer> :
+        allow="autoplay; fullscreen; picture-in-picture; encrypted-media" sandbox="allow-scripts allow-same-origin allow-presentation" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></FullscreenPlayer> :
         <p className="mt-4 rounded-xl border border-white/10 bg-[#111319] p-4 text-sm text-white/65">
           {episode?.air_date && episode.air_date > today ? "Энэ анги хараахан гараагүй байна." :
             !episodes.length ? "Ангийн жагсаалт одоогоор ачаалагдсангүй." : "Энэ ангийн видео эх сурвалж одоогоор олдсонгүй."}

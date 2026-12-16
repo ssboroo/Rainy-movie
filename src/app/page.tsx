@@ -5,6 +5,7 @@ import MovieHero from "@/components/movie-hero";
 import HorizontalShelf from "@/components/horizontal-shelf";
 import MoviePoster from "@/components/movie-poster";
 import { discoverTv, tvImage } from "@/lib/tv-catalog";
+import { getRecentFeaturedMovieIds } from "@/lib/catalog";
 import { movieGenres } from "@/lib/movie-genres";
 
 export const dynamic = "force-dynamic";
@@ -13,14 +14,30 @@ const cardFields = { id: true, tmdbId: true, slug: true, titleEn: true, year: tr
 const newest = [{ createdAt: "desc" }, { id: "desc" }] as const;
 const live = { status: MovieStatus.live };
 
+async function featuredMovies() {
+  const tmdbIds = await getRecentFeaturedMovieIds();
+  const fields = { slug: true, titleEn: true, descMn: true, backdropUrl: true, year: true, genres: true } as const;
+  if (tmdbIds.length) {
+    const matches = await prisma.movie.findMany({
+      where: { ...live, tmdbId: { in: tmdbIds }, backdropUrl: { not: null } },
+      select: { ...fields, tmdbId: true }
+    });
+    const byId = new Map(matches.map(movie => [movie.tmdbId, movie]));
+    const ordered = tmdbIds.flatMap(id => byId.get(id) ?? []);
+    if (ordered.length) return ordered.slice(0, 6);
+  }
+  const year = new Date().getUTCFullYear();
+  return prisma.movie.findMany({
+    where: { ...live, year: { gte: year - 1, lte: year }, backdropUrl: { not: null } },
+    orderBy: [{ year: "desc" }, ...newest], take: 6, select: fields
+  });
+}
+
 export default async function HomePage() {
   const [recent, popular, featured, categories, series, shows] = await Promise.all([
     prisma.movie.findMany({ where: live, orderBy: [...newest], take: 24, select: cardFields }),
     prisma.movie.findMany({ where: live, orderBy: [{ views: "desc" }, ...newest], take: 16, select: cardFields }),
-    prisma.movie.findMany({
-      where: { ...live, backdropUrl: { not: null } }, orderBy: [...newest], take: 6,
-      select: { slug: true, titleEn: true, descMn: true, backdropUrl: true, year: true, genres: true }
-    }),
+    featuredMovies(),
     Promise.all(Object.entries(movieGenres).map(async ([key, genre]) => ({
       key, genre, movies: await prisma.movie.findMany({
         where: { ...live, genres: { has: genre } }, orderBy: [...newest], take: 16, select: cardFields

@@ -22,7 +22,7 @@ export default function HorizontalShelf({ title, href, children }: { title: stri
         <button type="button" onClick={() => scroll(1)} aria-label={`${title} дараах`} className="rounded-full border border-white/20 p-1.5 hover:bg-white/15"><ChevronRight size={18}/></button>
       </div>
     </div>
-    <ul ref={list} aria-label={title} tabIndex={0} className="flex snap-x gap-3 overflow-x-auto overscroll-x-contain pb-3 focus-visible:outline-2 sm:gap-4 [&>li]:w-[42%] [&>li]:max-w-48 [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-[26%] lg:[&>li]:w-[17%]">
+    <ul ref={list} aria-label={title} tabIndex={0} className="shelf-rail flex snap-x gap-3 overflow-x-auto overscroll-x-contain pb-1 focus-visible:outline-2 sm:gap-4 [&>li]:w-[42%] [&>li]:max-w-48 [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-[26%] lg:[&>li]:w-[17%]">
       {children}
     </ul>
   </section>;

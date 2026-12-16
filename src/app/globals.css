@@ -24,3 +24,25 @@ input,textarea{color:#fff}
   flex: 1;
   aspect-ratio: auto;
 }
+
+.shelf-rail { scrollbar-width: none; }
+.shelf-rail::-webkit-scrollbar { display: none; }
+
+.kinomon-player[data-expanded="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.kinomon-player[data-expanded="true"] .kinomon-player-media {
+  flex: 1;
+  aspect-ratio: auto;
+}

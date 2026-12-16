@@ -38,7 +38,7 @@ async function tmdb(path: string, params: Record<string,string> = {}) {
   const url = new URL(`${TMDB_BASE}${path}`);
   if (key) url.searchParams.set("api_key", key);
   for (const [k,v] of Object.entries(params)) url.searchParams.set(k,v);
-  const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, next: { revalidate: 1800 } });
+  const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, next: { revalidate: 1800 }, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`);
   return await response.json() as { results?: TMDBItem[]; total_pages?: number; total_results?: number; page?: number };
 }
@@ -120,4 +120,19 @@ export async function getMovie(id:string,type:Kind="movie"):Promise<Movie|null>{
     }
     return item;
   }catch{return null;}
+}
+
+export async function getRecentFeaturedMovieIds(now = new Date()): Promise<number[]> {
+  const cutoff = new Date(now.getTime() - 90 * 86400_000).toISOString().slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  const sources = await Promise.allSettled([
+    tmdb("/trending/movie/week", { language: "en-US" }),
+    tmdb("/movie/now_playing", { page: "1", language: "en-US" }),
+    tmdb("/movie/now_playing", { page: "2", language: "en-US" })
+  ]);
+  const ids = sources.flatMap(source => source.status === "fulfilled" ? source.value?.results ?? [] : [])
+    .filter(item => !item.adult && item.backdrop_path && typeof item.id === "number"
+      && item.release_date && item.release_date >= cutoff && item.release_date <= today)
+    .map(item => item.id as number);
+  return [...new Set(ids)];
 }

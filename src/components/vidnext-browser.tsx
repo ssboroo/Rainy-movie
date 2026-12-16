@@ -122,7 +122,7 @@ export default function VidnextBrowser() {
             title={selected.name}
             className="h-full w-full"
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-            allowFullScreen
+            sandbox="allow-scripts allow-same-origin allow-presentation" allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => { if (playerTimer.current) clearTimeout(playerTimer.current); }}
             onError={() => { if (playerSource === "vidnext") switchToFallback(); else setPlayerError(true); }}
