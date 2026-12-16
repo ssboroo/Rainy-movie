@@ -29,7 +29,7 @@ CREATE TABLE "TranslationCache" (
 );
 CREATE UNIQUE INDEX "Movie_tmdbId_key" ON "Movie"("tmdbId");
 CREATE UNIQUE INDEX "Movie_slug_key" ON "Movie"("slug");
-CREATE INDEX "Movie_status_createdAt_idx" ON "Movie"("status", "createdAt" DESC);
+CREATE INDEX "Movie_status_createdAt_id_idx" ON "Movie"("status", "createdAt" DESC, "id" DESC);
 CREATE INDEX "Movie_views_idx" ON "Movie"("views" DESC);
 CREATE INDEX "Movie_retryAt_idx" ON "Movie"("retryAt");
 CREATE INDEX "Movie_titleMn_idx" ON "Movie"("titleMn");
