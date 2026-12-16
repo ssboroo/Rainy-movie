@@ -46,9 +46,10 @@ export default function MoviePlayer({ tmdbId, embedUrl, title }: Props) {
         <button onClick={() => switchSource("backup")} aria-pressed={source === "backup"} className={`rounded-md border px-3 py-2 text-xs ${source === "backup" ? "border-[#e50914] bg-[#e50914]/15 text-white" : "border-white/15 text-white/55"}`}>Нөөц сервер</button>
       </div>
     </div>
-    {failed ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-xl border border-white/10 bg-[#111319] p-6 text-center"><p>Видео тоглуулах сервер холбогдсонгүй.</p><button onClick={() => { setFailed(false); switchSource(source === "primary" ? "backup" : "primary"); }} className="rounded-md bg-[#e50914] px-5 py-3 text-sm font-bold">Нөгөө серверээр оролдох</button><button onClick={closeError} className="text-xs text-white/45">Хуудасны байрлалыг хадгалах</button></div> :
-      <FullscreenPlayer>
+    <FullscreenPlayer>
+    {failed ? <div className="flex h-full flex-col items-center justify-center gap-4 rounded-xl border border-white/10 bg-[#111319] p-6 text-center"><p>Видео тоглуулах сервер холбогдсонгүй.</p><button onClick={() => { setFailed(false); switchSource(source === "primary" ? "backup" : "primary"); }} className="rounded-md bg-[#e50914] px-5 py-3 text-sm font-bold">Нөгөө серверээр оролдох</button><button onClick={closeError} className="text-xs text-white/45">Хуудасны байрлалыг хадгалах</button></div> :
         <iframe key={source} src={src} title={title} className="h-full w-full" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={clearTimer} onError={() => { if (source === "primary") switchSource("backup"); else setFailed(true); }}/>
-      </FullscreenPlayer>}
+    }
+    </FullscreenPlayer>
   </section>;
 }
