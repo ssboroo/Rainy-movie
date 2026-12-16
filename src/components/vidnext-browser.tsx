@@ -20,6 +20,9 @@ export default function VidnextBrowser() {
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [selected, setSelected] = useState<VidnextItem | null>(null);
+  const [playerSource, setPlayerSource] = useState<"vidnext" | "bingeapi">("vidnext");
+  const [playerError, setPlayerError] = useState(false);
+  const playerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
 
@@ -59,19 +62,33 @@ export default function VidnextBrowser() {
 
   useEffect(() => {
     if (!selected) return;
+    setPlayerSource("vidnext");
+    setPlayerError(false);
+    if (playerTimer.current) clearTimeout(playerTimer.current);
+    // Cross-origin iframe failures do not consistently fire onError; keep the 4s watchdog.
+    playerTimer.current = setTimeout(() => {
+      setPlayerSource(current => current === "vidnext" ? "bingeapi" : current);
+    }, 4000);
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setSelected(null); };
     window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = old; window.removeEventListener("keydown", onKey); };
+    return () => { if (playerTimer.current) clearTimeout(playerTimer.current); document.body.style.overflow = old; window.removeEventListener("keydown", onKey); };
   }, [selected]);
 
   function play(item: VidnextItem) {
     if (!safeEmbed(item.embed)) return;
+    setPlayerSource("vidnext");
+    setPlayerError(false);
     setSelected(item);
     window.history.pushState({ rainyMoviePlayer: true }, "", `/watch/${encodeURIComponent(String(item.id))}`);
   }
+  function switchToFallback() {
+    if (playerTimer.current) clearTimeout(playerTimer.current);
+    setPlayerSource(current => current === "vidnext" ? "bingeapi" : current);
+  }
   function close() {
+    if (playerTimer.current) clearTimeout(playerTimer.current);
     setSelected(null);
     if (window.location.pathname.startsWith("/watch/")) window.history.pushState({}, "", "/search");
   }
@@ -95,10 +112,22 @@ export default function VidnextBrowser() {
       {loading && <span className="flex items-center gap-2 text-sm text-white/50"><LoaderCircle className="animate-spin" size={18}/> Кино ачаалж байна...</span>}
       {!hasMore && items.length > 0 && <span className="text-xs text-white/35">Бүх боломжтой үр дүнг ачааллаа.</span>}
     </div>
-    {selected && safeEmbed(selected.embed) && <div role="dialog" aria-modal="true" aria-label={selected.name} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-3 sm:p-8" onClick={close}>
+    {selected && <div role="dialog" aria-modal="true" aria-label={selected.name} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-3 sm:p-8" onClick={close}>
       <div className="w-full max-w-6xl" onClick={event => event.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between gap-4"><div><h2 className="font-bold">{selected.name}</h2><p className="text-xs text-white/40">{selected.year || ""} · {selected.quality || "HD"}</p></div><button onClick={close} className="grid size-10 place-items-center rounded-full border border-white/15 hover:bg-white/10" aria-label="Хаах"><X/></button></div>
-        <div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe key={String(selected.id)} src={safeEmbed(selected.embed) || undefined} title={selected.name} className="h-full w-full" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></div>
+        <div className="mb-3 flex items-center justify-between gap-4"><div><h2 className="font-bold">{selected.name}</h2><p className="text-xs text-white/40">{selected.year || ""} · {selected.quality || "HD"} · {playerSource === "vidnext" ? "Vidnext" : "BingeAPI нөөц сервер"}</p></div><button onClick={close} className="grid size-10 place-items-center rounded-full border border-white/15 hover:bg-white/10" aria-label="Хаах"><X/></button></div>
+        {playerError ? <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl bg-[#111318] text-center"><p className="font-semibold">Энэ видеог одоогоор тоглуулах боломжгүй.</p><button onClick={() => { setPlayerError(false); setPlayerSource("vidnext"); }} className="rounded-lg bg-[#ffc629] px-4 py-2 text-sm font-bold text-black">Дахин оролдох</button></div> : <div className="aspect-video overflow-hidden rounded-xl bg-black">
+          <iframe
+            key={`${String(selected.id)}-${playerSource}`}
+            src={playerSource === "vidnext" ? (safeEmbed(selected.embed) || undefined) : `https://bingeapi.st/embed/movie/${encodeURIComponent(String(selected.id))}`}
+            title={selected.name}
+            className="h-full w-full"
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={() => { if (playerTimer.current) clearTimeout(playerTimer.current); }}
+            onError={() => { if (playerSource === "vidnext") switchToFallback(); else setPlayerError(true); }}
+          />
+        </div>}
       </div>
     </div>}
   </section>;
