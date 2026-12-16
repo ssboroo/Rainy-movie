@@ -22,7 +22,7 @@ export default function DonationFooter() {
         <p className="text-sm font-bold">Created by Boro 2026</p>
         <p className="mt-2 max-w-lg text-xs leading-5 text-white/55">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
       </div>
-      <section aria-labelledby="coffee-heading" className="max-w-full">
+      <section id="coffee-support" aria-labelledby="coffee-heading" tabIndex={-1} className="max-w-full scroll-mt-24 rounded-lg outline-none target:outline-2 target:outline-offset-8 target:outline-red-400 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-red-400">
         <h2 id="coffee-heading" className="flex items-center gap-2 text-base font-bold">
           <Coffee size={18} className="text-red-400" aria-hidden="true"/> Кофе авч өгөх
         </h2>
