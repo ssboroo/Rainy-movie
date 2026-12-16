@@ -5,7 +5,7 @@ import MovieGrid from "@/components/movie-grid";
 import MoviePoster from "@/components/movie-poster";
 import { getLiveMovies } from "@/lib/movies";
 
-export const revalidate = 900;
+export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [page, popular] = await Promise.all([
     getLiveMovies(),

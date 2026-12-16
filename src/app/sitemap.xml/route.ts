@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { MovieStatus } from "@prisma/client";
 export const runtime = "nodejs";
-export const revalidate = 900;
+export const dynamic = "force-dynamic";
 export async function GET() {
   const base = process.env.NEXT_PUBLIC_SITE_URL || "https://rainy.studio";
   const movies = await prisma.movie.findMany({ where: { status: MovieStatus.live }, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: "desc" } });

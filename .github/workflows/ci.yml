@@ -37,4 +37,5 @@ jobs:
       - run: npx prisma generate
       - run: npx prisma db push
       - run: npm run typecheck
-      - run: npm run build
+      - name: Build without a runtime database
+        run: env -u DATABASE_URL npm run build
