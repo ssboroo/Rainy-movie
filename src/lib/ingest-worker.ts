@@ -213,7 +213,7 @@ export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5) {
       data: {
         tmdbId, imdb: item.imdb || null, slug: slugify(item.name, tmdbId),
         titleEn: item.name, year: item.year || null, quality: item.quality || null,
-        embedUrl: item.embed, status: MovieStatus.draft, retryAt: new Date()
+        embedUrl: item.embed, status: MovieStatus.draft
       },
       skipDuplicates: true
     });
