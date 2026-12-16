@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma, MovieStatus } from "@prisma/client";
+import { MovieStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 const VIDNEXT = "https://api.vidnext.pro/v1";
@@ -50,8 +50,7 @@ async function translate(text: string): Promise<string> {
   if (cached) return cached.targetText;
   const endpoint = process.env.TRANSLATE_API_URL;
   if (!endpoint) throw new Error("TRANSLATE_API_URL is required for en→mn translation");
-  const response = await fetchWithBackoff(endpoint, 4);
-  // LibreTranslate-compatible endpoint. Translation requests are POSTed separately.
+  // LibreTranslate-compatible endpoint; all translation calls happen in this worker only.
   const translated = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
