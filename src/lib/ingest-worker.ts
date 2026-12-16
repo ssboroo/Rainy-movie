@@ -50,7 +50,7 @@ async function fetchTMDBMovie(tmdbId: number): Promise<TMDBMovie | null> {
 async function translate(text: string): Promise<string> {
   const normalized = text.trim();
   if (!normalized) throw new Error("Cannot translate empty text");
-  const hash = hashText(normalized);
+  const hash = hashText("kinomon-v2:" + (process.env.TRANSLATE_MODEL || "openrouter/free") + ":" + normalized);
   const cached = await prisma.translationCache.findUnique({ where: { hash } });
   if (cached) return cached.targetText;
 
@@ -76,7 +76,7 @@ async function translate(text: string): Promise<string> {
       ? {
           model: process.env.TRANSLATE_MODEL || "openrouter/free",
           messages: [
-            { role: "system", content: "You are a professional Mongolian film localizer. Translate the supplied English text into fluent, natural Mongolian Cyrillic. Preserve names, facts, tone, and meaning. Do not add explanations, quotes, labels, or information. Return only the Mongolian translation." },
+            { role: "system", content: "You are a native Mongolian film editor. Write natural contemporary Mongolian Cyrillic (Khalkha), not literal English syntax. For a movie title, produce a concise meaningful title, preserving proper names when appropriate. For a synopsis, write polished cinematic prose with correct Mongolian grammar, spelling and case endings. Preserve every factual detail and character name; do not invent plot details or spoilers. Avoid Russian and English filler, awkward calques and unnecessary transliteration. Return only the finished Mongolian text." },
             { role: "user", content: normalized }
           ],
           temperature: 0.2
@@ -110,7 +110,7 @@ async function translate(text: string): Promise<string> {
     result.data?.translations?.[0]?.translatedText ||
     ""
   ).trim();
-  if (!targetText) throw new Error("Translation provider returned an empty translation");
+  if (!targetText || !/[А-Яа-яЁёӨөҮү]/u.test(targetText)) throw new Error("Translation provider returned invalid Mongolian text");
 
   await prisma.translationCache.upsert({
     where: { hash },
@@ -139,7 +139,7 @@ async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: numb
   const [titleMn, descMn] = await Promise.all([translate(titleEn), translate(descriptionEn)]);
   if (!titleMn.trim() || !descMn.trim()) throw new Error("Mongolian title or description is empty");
   const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
-  return { titleEn, titleMn, descMn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`, year };
+  return { titleEn, titleMn, descMn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}#kinomon-v2`, year };
 }
 
 export async function ingestMovies(limit = 50) {
@@ -222,7 +222,7 @@ export async function ingestMovies(limit = 50) {
   const legacyMovies = await prisma.movie.findMany({
     where: {
       status: MovieStatus.live,
-      OR: [{ descSource: null }, { descSource: { not: { contains: "themoviedb.org" } } }]
+      OR: [{ descSource: null }, { descSource: { not: { contains: "#kinomon-v2" } } }]
     },
     take: 10,
     orderBy: { updatedAt: "asc" }
