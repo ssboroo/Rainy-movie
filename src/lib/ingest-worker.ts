@@ -55,45 +55,63 @@ async function translate(text: string): Promise<string> {
   if (cached) return cached.targetText;
 
   const endpoint = process.env.TRANSLATE_API_URL;
-  if (!endpoint) throw new Error("TRANSLATE_API_URL is required; refusing to publish untranslated metadata");
+  const apiKey = process.env.TRANSLATE_API_KEY;
+  if (!endpoint || !apiKey) throw new Error("OpenRouter TRANSLATE_API_URL and TRANSLATE_API_KEY are required");
 
   const url = new URL(endpoint);
-  const isGoogle = url.hostname === "translation.googleapis.com";
-  const apiKey = process.env.TRANSLATE_API_KEY;
-  if (isGoogle && apiKey) url.searchParams.set("key", apiKey);
+  const isOpenRouter = url.hostname === "openrouter.ai";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": USER_AGENT,
+    Authorization: `Bearer ${apiKey}`
+  };
+  if (isOpenRouter) {
+    headers["HTTP-Referer"] = process.env.NEXT_PUBLIC_SITE_URL || "https://rainy.studio";
+    headers["X-Title"] = "RAINY MOVIE";
+  }
 
   let translated: Response | null = null;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const body: Record<string, string> = {
-      q: normalized,
-      source: "en",
-      target: "mn",
-      format: "text"
-    };
-    if (!isGoogle && apiKey) body.api_key = apiKey;
+    const body = isOpenRouter
+      ? {
+          model: process.env.TRANSLATE_MODEL || "openrouter/free",
+          messages: [
+            { role: "system", content: "You are a professional Mongolian film localizer. Translate the supplied English text into fluent, natural Mongolian Cyrillic. Preserve names, facts, tone, and meaning. Do not add explanations, quotes, labels, or information. Return only the Mongolian translation." },
+            { role: "user", content: normalized }
+          ],
+          temperature: 0.2
+        }
+      : { q: normalized, source: "en", target: "mn", format: "text", api_key: apiKey };
 
     translated = await fetch(url.toString(), {
       method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
+      headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000)
+      signal: AbortSignal.timeout(30000)
     });
-    if (translated.status !== 429) break;
+    if (translated.status !== 429 && translated.status !== 503) break;
     const retryAfter = Number(translated.headers.get("retry-after") || 0);
-    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1000 * 2 ** attempt));
+    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1500 * 2 ** attempt));
   }
 
   if (!translated || !translated.ok) {
-    const detail = translated ? (await translated.text()).slice(0, 500) : "rate limit";
+    const detail = translated ? (await translated.text()).slice(0, 500) : "request failed";
     throw new Error(`Translation failed: ${translated?.status || "unknown"} ${detail}`);
   }
 
   const result = await translated.json() as {
     translatedText?: string;
     data?: { translations?: Array<{ translatedText?: string }> };
+    choices?: Array<{ message?: { content?: string } }>;
   };
-  const targetText = (result.translatedText || result.data?.translations?.[0]?.translatedText || "").trim();
-  if (!targetText) throw new Error("Translation provider returned no translatedText");
+  const targetText = (
+    result.choices?.[0]?.message?.content ||
+    result.translatedText ||
+    result.data?.translations?.[0]?.translatedText ||
+    ""
+  ).trim();
+  if (!targetText) throw new Error("Translation provider returned an empty translation");
+
   await prisma.translationCache.upsert({
     where: { hash },
     create: { hash, sourceText: normalized, targetText },
@@ -115,8 +133,8 @@ async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: numb
   const descriptionEn = firstTwoSentences(source.overview || "");
   const posterUrl = source.poster_path ? `${TMDB_IMAGE}${source.poster_path}` : "";
   if (!titleEn || !descriptionEn || !posterUrl) return null;
-  if (!process.env.TRANSLATE_API_URL?.trim()) {
-    throw new Error("TRANSLATE_API_URL is required; refusing to publish a movie without Mongolian title and description");
+  if (!process.env.TRANSLATE_API_URL?.trim() || !process.env.TRANSLATE_API_KEY?.trim()) {
+    throw new Error("OpenRouter TRANSLATE_API_URL and TRANSLATE_API_KEY are required; refusing to publish untranslated metadata");
   }
   const [titleMn, descMn] = await Promise.all([translate(titleEn), translate(descriptionEn)]);
   if (!titleMn.trim() || !descMn.trim()) throw new Error("Mongolian title or description is empty");
