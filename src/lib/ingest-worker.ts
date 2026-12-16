@@ -148,6 +148,28 @@ export async function ingestMovies(limit = 50) {
     }
     await sleep(1200);
   }
+  // Backfill previously imported records whose metadata still came from Wikipedia.
+  const legacyMovies = await prisma.movie.findMany({
+    where: {
+      status: MovieStatus.live,
+      OR: [{ descSource: null }, { descSource: { not: { contains: "themoviedb.org" } } }]
+    },
+    take: 10,
+    orderBy: { updatedAt: "asc" }
+  });
+  for (const movie of legacyMovies) {
+    try {
+      const metadata = await enrichMovie(movie);
+      if (metadata) {
+        await prisma.movie.update({ where: { id: movie.id }, data: metadata });
+        report.published++;
+      }
+    } catch {
+      report.errors++;
+    }
+    await sleep(1200);
+  }
+
   return report;
 }
 
