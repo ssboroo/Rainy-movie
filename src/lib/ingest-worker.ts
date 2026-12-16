@@ -53,25 +53,52 @@ async function translate(text: string): Promise<string> {
   const hash = hashText(normalized);
   const cached = await prisma.translationCache.findUnique({ where: { hash } });
   if (cached) return cached.targetText;
+
   const endpoint = process.env.TRANSLATE_API_URL;
-  if (!endpoint) throw new Error("TRANSLATE_API_URL is required for en→mn translation");
+  if (!endpoint) throw new Error("TRANSLATE_API_URL is required; refusing to publish untranslated metadata");
+
+  const url = new URL(endpoint);
+  const isGoogle = url.hostname === "translation.googleapis.com";
+  const apiKey = process.env.TRANSLATE_API_KEY;
+  if (isGoogle && apiKey) url.searchParams.set("key", apiKey);
+
   let translated: Response | null = null;
   for (let attempt = 0; attempt < 5; attempt++) {
-    translated = await fetch(endpoint, {
+    const body: Record<string, string> = {
+      q: normalized,
+      source: "en",
+      target: "mn",
+      format: "text"
+    };
+    if (!isGoogle && apiKey) body.api_key = apiKey;
+
+    translated = await fetch(url.toString(), {
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
-      body: JSON.stringify({ q: normalized, source: "en", target: "mn", format: "text", api_key: process.env.TRANSLATE_API_KEY || undefined }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(20000)
     });
     if (translated.status !== 429) break;
     const retryAfter = Number(translated.headers.get("retry-after") || 0);
     await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1000 * 2 ** attempt));
   }
-  if (!translated || !translated.ok) throw new Error(`Translation failed: ${translated?.status || "rate limit"}`);
-  const result = await translated.json() as { translatedText?: string };
-  if (!result.translatedText?.trim()) throw new Error("Translation provider returned an empty translation");
-  const targetText = result.translatedText.trim();
-  await prisma.translationCache.upsert({ where: { hash }, create: { hash, sourceText: normalized, targetText }, update: { targetText } });
+
+  if (!translated || !translated.ok) {
+    const detail = translated ? (await translated.text()).slice(0, 500) : "rate limit";
+    throw new Error(`Translation failed: ${translated?.status || "unknown"} ${detail}`);
+  }
+
+  const result = await translated.json() as {
+    translatedText?: string;
+    data?: { translations?: Array<{ translatedText?: string }> };
+  };
+  const targetText = (result.translatedText || result.data?.translations?.[0]?.translatedText || "").trim();
+  if (!targetText) throw new Error("Translation provider returned no translatedText");
+  await prisma.translationCache.upsert({
+    where: { hash },
+    create: { hash, sourceText: normalized, targetText },
+    update: { targetText }
+  });
   return targetText;
 }
 
@@ -87,15 +114,14 @@ async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: numb
   const titleEn = (source.title || source.original_title || movie.titleEn).trim();
   const descriptionEn = firstTwoSentences(source.overview || "");
   const posterUrl = source.poster_path ? `${TMDB_IMAGE}${source.poster_path}` : "";
-  if (!titleEn || !posterUrl) return null;
-  const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
-  const metadata = { titleEn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`, year };
-
-  if (!process.env.TRANSLATE_API_URL?.trim()) return metadata;
-  if (!descriptionEn) return null;
-
+  if (!titleEn || !descriptionEn || !posterUrl) return null;
+  if (!process.env.TRANSLATE_API_URL?.trim()) {
+    throw new Error("TRANSLATE_API_URL is required; refusing to publish a movie without Mongolian title and description");
+  }
   const [titleMn, descMn] = await Promise.all([translate(titleEn), translate(descriptionEn)]);
-  return { ...metadata, titleMn, descMn };
+  if (!titleMn.trim() || !descMn.trim()) throw new Error("Mongolian title or description is empty");
+  const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
+  return { titleEn, titleMn, descMn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`, year };
 }
 
 export async function ingestMovies(limit = 50) {
