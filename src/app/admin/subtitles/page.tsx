@@ -1,3 +1,13 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-export default async function AdminSubtitles(){await requireAdmin();return <main className="container min-h-screen py-14"><Link href="/admin" className="text-sm text-white/45">← Админ</Link><h1 className="mt-10 text-3xl font-black">Монгол хадмалын ажлын хэсэг</h1><p className="mt-4 max-w-2xl text-sm leading-7 text-white/55">AI орчуулгын API /api/subtitles/translate нь баталгаажсан хэрэглэгчдэд SRT текстийн timestamp-ийг хадгалан Монгол хэл рүү хөрвүүлнэ. Үйлдвэрлэлийн хэрэглээнд орчуулгыг нийтлэхээс өмнө хүнээр хянуулах шаардлагатай.</p><div className="mt-8 rounded-2xl border border-white/10 bg-[#111319] p-6 text-sm text-white/55">OPENAI_API_KEY болон OPENAI_SUBTITLE_MODEL серверийн орчны хувьсагч шаардлагатай.</div></main>}
+import SubtitleEditor from "@/components/subtitle-editor";
+
+export default async function AdminSubtitles() {
+  await requireAdmin();
+  return <main className="mx-auto min-h-screen max-w-3xl px-5 py-12">
+    <Link href="/admin" className="text-sm text-white/65">← Админ</Link>
+    <h1 className="mt-6 text-3xl font-extrabold">Монгол хадмал</h1>
+    <p className="mt-4 text-sm leading-7 text-white/65">Ашиглах эрхтэй англи SRT эсвэл VTT файлыг оруулна уу. Орчуулгыг шалгаж, хадмалыг өөрийн видео тоглуулагчтай кинонд нийтэлнэ.</p>
+    <SubtitleEditor/>
+  </main>;
+}

@@ -1,4 +1,4 @@
-# RAINY MOVIE
+# KINOMON
 
 Монгол хэл дээрх киноны каталог, TMDB metadata ingest, редакторын хяналттай нийтлэл, PostgreSQL хайлт болон олон сервертэй iframe тоглуулагч.
 
@@ -25,7 +25,7 @@
 - `ADMIN_TOKEN`: /admin API хамгаалах secret. Browser-д зөвхөн админ нэвтрэх үед оруулна; source code-д хэзээ ч бүү хадгал.
 - `TRANSLATE_API_URL`: `https://openrouter.ai/api/v1/chat/completions`.
 - `TRANSLATE_API_KEY`: OpenRouter API key (server-side secret).
-- `TRANSLATE_MODEL`: `openrouter/free` (үнэгүй загварын router).
+- `TRANSLATE_MODEL`: `google/gemma-3-27b-it:free` (Gemma 3 27B).
 - `INGEST_USER_AGENT`: Upstream API хүсэлтэд ашиглах танигдах User-Agent.
 - `NEXT_PUBLIC_SITE_URL`: sitemap болон metadata-ийн canonical domain.
 
@@ -93,3 +93,9 @@ Northflank-д шилжсэний дараа Vercel Cron ашиглахгүй. `v
 
 ## Content rights
 Vidnext/BingeAPI embed endpoint-ууд нь өөрөө контент түгээх эрх олгохгүй. Зөвхөн эзэмшдэг, лицензтэй эсвэл ашиглах эрхтэй видео эх сурвалжийг нийтэлнэ. TMDB metadata болон зураг нь TMDB-ийн API нөхцөл, attribution шаардлагад захирагдана.
+
+## Монгол хадмал
+
+Зөвшөөрөлтэй шууд HTTPS видео эх үүсвэрийг `AUTHORIZED_VIDEO_TEMPLATE`-д тохируулна. Загварын `{id}` хэсгийг киноны TMDB дугаараар солино. Админ `/admin/subtitles` дээр англи SRT эсвэл WebVTT файл оруулж, Монгол орчуулгыг хянаад кинонд нийтэлнэ. WebVTT нь HTML видео тоглуулагчийн «Монгол» сонголтод гарна. Vidnext iframe-ийн дотоод хадмалын тохиргоо нийлүүлэгчийн тоглуулагчид үлдэнэ.
+
+Одоо ашиглаж буй Northflank орчинд `TRANSLATE_MODEL`-ийг `google/gemma-3-27b-it:free` болгоно. Дараагийн хуваарьт дуудлагууд шинэ кино болон өмнөх хувилбарын тайлбартай кинонуудыг ээлжлэн боловсруулна. Шинэ орчуулга бэлэн болох хүртэл өмнөх нийтлэл хэвээр харагдана.

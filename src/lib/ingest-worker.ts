@@ -1,13 +1,32 @@
 import { createHash } from "node:crypto";
 import { MovieStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getTranslationModel } from "@/lib/translation-model";
 
 const VIDNEXT = "https://api.vidnext.pro/v1";
 const TMDB = "https://api.themoviedb.org/3";
 const TMDB_IMAGE = "https://image.tmdb.org/t/p/w500";
-const USER_AGENT = process.env.INGEST_USER_AGENT || "RAINY-MOVIE/1.0 (metadata-ingest; contact: admin@rainy.studio)";
+const USER_AGENT = process.env.INGEST_USER_AGENT || "KINOMON/1.0 (metadata-ingest; contact: admin@rainy.studio)";
 type FeedItem = { id: number | string; imdb?: string; name: string; year?: number; quality?: string; embed?: string; updated_at?: string };
-type TMDBMovie = { id: number; title?: string; original_title?: string; overview?: string; release_date?: string; poster_path?: string | null };
+const METADATA_VERSION = "kinomon-v3";
+const genreNames: Record<number, string> = {
+  28: "Тулаант", 12: "Адал явдалт", 16: "Хүүхэлдэйн", 35: "Инээдмийн",
+  80: "Гэмт хэрэг", 99: "Баримтат", 18: "Драм", 10751: "Гэр бүлийн",
+  14: "Уран зөгнөлт", 36: "Түүхэн", 27: "Аймшгийн", 10402: "Хөгжимт",
+  9648: "Нууцлаг", 10749: "Хайр дурлал", 878: "Шинжлэх ухааны уран зөгнөл",
+  10770: "Телевизийн кино", 53: "Түгшүүрт", 10752: "Дайны", 37: "Вестерн"
+};
+type TMDBMovie = { id: number; title?: string; original_title?: string; overview?: string; release_date?: string; poster_path?: string | null;
+  backdrop_path?: string | null;
+  runtime?: number;
+  vote_average?: number;
+  vote_count?: number;
+  genres?: { id: number; name: string }[];
+  credits?: {
+    crew?: { job: string; name: string }[];
+    cast?: { id: number; name: string; character: string; profile_path: string | null }[];
+  };
+};
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const hashText = (text: string) => createHash("sha256").update(text.trim()).digest("hex");
 
@@ -27,7 +46,7 @@ async function fetchWithBackoff(url: string, headers: Record<string, string> = {
     const response = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...headers }, signal: AbortSignal.timeout(15000) });
     if (response.status !== 429) return response;
     const retryAfter = Number(response.headers.get("retry-after") || 0);
-    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1000 * 2 ** attempt));
+    await sleep(retryAfter > 0 ? Math.min(5000, retryAfter * 1000) : Math.min(30000, 1000 * 2 ** attempt));
   }
   throw new Error("Upstream rate limit: retry budget exhausted");
 }
@@ -38,6 +57,7 @@ async function fetchTMDBMovie(tmdbId: number): Promise<TMDBMovie | null> {
   if (!key && !token) throw new Error("TMDB_API_KEY or TMDB_API_READ_ACCESS_TOKEN is required");
   const url = new URL(`${TMDB}/movie/${tmdbId}`);
   url.searchParams.set("language", "en-US");
+  url.searchParams.set("append_to_response", "credits");
   if (key) url.searchParams.set("api_key", key);
   const response = await fetchWithBackoff(url.toString(), token ? { Authorization: `Bearer ${token}` } : {});
   if (response.status === 404) return null;
@@ -47,10 +67,10 @@ async function fetchTMDBMovie(tmdbId: number): Promise<TMDBMovie | null> {
   return movie;
 }
 
-async function translate(text: string): Promise<string> {
+async function translate(text: string, kind: "title" | "synopsis"): Promise<string> {
   const normalized = text.trim();
   if (!normalized) throw new Error("Cannot translate empty text");
-  const hash = hashText("kinomon-v2:" + (process.env.TRANSLATE_MODEL || "openrouter/free") + ":" + normalized);
+  const hash = hashText(METADATA_VERSION + ":" + kind + ":" + getTranslationModel() + ":" + normalized);
   const cached = await prisma.translationCache.findUnique({ where: { hash } });
   if (cached) return cached.targetText;
 
@@ -67,17 +87,17 @@ async function translate(text: string): Promise<string> {
   };
   if (isOpenRouter) {
     headers["HTTP-Referer"] = process.env.NEXT_PUBLIC_SITE_URL || "https://rainy.studio";
-    headers["X-Title"] = "RAINY MOVIE";
+    headers["X-Title"] = "KINOMON";
   }
 
   let translated: Response | null = null;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     const body = isOpenRouter
       ? {
-          model: process.env.TRANSLATE_MODEL || "openrouter/free",
+          model: getTranslationModel(),
           messages: [
             { role: "system", content: "You are a native Mongolian film editor. Write natural contemporary Mongolian Cyrillic (Khalkha), not literal English syntax. For a movie title, produce a concise meaningful title, preserving proper names when appropriate. For a synopsis, write polished cinematic prose with correct Mongolian grammar, spelling and case endings. Preserve every factual detail and character name; do not invent plot details or spoilers. Avoid Russian and English filler, awkward calques and unnecessary transliteration. Return only the finished Mongolian text." },
-            { role: "user", content: normalized }
+            { role: "user", content: JSON.stringify({ kind, text: normalized }) }
           ],
           temperature: 0.2
         }
@@ -87,11 +107,11 @@ async function translate(text: string): Promise<string> {
       method: "POST",
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30000)
+      signal: AbortSignal.timeout(15000)
     });
     if (translated.status !== 429 && translated.status !== 503) break;
     const retryAfter = Number(translated.headers.get("retry-after") || 0);
-    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 1500 * 2 ** attempt));
+    await sleep(retryAfter > 0 ? Math.min(5000, retryAfter * 1000) : Math.min(30000, 1500 * 2 ** attempt));
   }
 
   if (!translated || !translated.ok) {
@@ -120,26 +140,32 @@ async function translate(text: string): Promise<string> {
   return targetText;
 }
 
-function firstTwoSentences(text: string): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  const matches = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
-  return matches.slice(0, 2).join(" ").trim();
-}
-
-async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: number | null }): Promise<{ titleEn: string; titleMn?: string; descMn?: string; posterUrl: string; descSource: string; year: number | null } | null> {
+async function enrichMovie(movie: { tmdbId: number; titleEn: string; year?: number | null }) {
   const source = await fetchTMDBMovie(movie.tmdbId);
   if (!source) return null;
   const titleEn = (source.title || source.original_title || movie.titleEn).trim();
-  const descriptionEn = firstTwoSentences(source.overview || "");
+  const descriptionEn = source.overview?.trim() || "";
   const posterUrl = source.poster_path ? `${TMDB_IMAGE}${source.poster_path}` : "";
-  if (!titleEn || !descriptionEn || !posterUrl) return null;
+  if (!titleEn) return null;
   if (!process.env.TRANSLATE_API_URL?.trim() || !process.env.TRANSLATE_API_KEY?.trim()) {
     throw new Error("OpenRouter TRANSLATE_API_URL and TRANSLATE_API_KEY are required; refusing to publish untranslated metadata");
   }
-  const [titleMn, descMn] = await Promise.all([translate(titleEn), translate(descriptionEn)]);
-  if (!titleMn.trim() || !descMn.trim()) throw new Error("Mongolian title or description is empty");
+  const [titleMn, descMn] = await Promise.all([translate(titleEn, "title"), descriptionEn ? translate(descriptionEn, "synopsis") : null]);
   const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
-  return { titleEn, titleMn, descMn, posterUrl, descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}#kinomon-v2`, year };
+  return {
+    titleEn, titleMn, descMn, posterUrl: posterUrl || null, year,
+    descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`,
+    metadataVersion: METADATA_VERSION,
+    backdropUrl: source.backdrop_path ? `https://image.tmdb.org/t/p/w1280${source.backdrop_path}` : null,
+    runtime: source.runtime || null,
+    rating: source.vote_count ? source.vote_average ?? null : null,
+    genres: (source.genres || []).map(genre => genreNames[genre.id] || genre.name),
+    directors: [...new Set(source.credits?.crew?.filter(person => person.job === "Director").map(person => person.name))],
+    cast: (source.credits?.cast || []).slice(0, 20).map(person => ({
+      id: person.id, name: person.name, character: person.character,
+      image: person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : null
+    }))
+  };
 }
 
 export async function ingestMovies(limit = 50) {
@@ -147,11 +173,21 @@ export async function ingestMovies(limit = 50) {
     throw new Error("TMDB_API_KEY or TMDB_API_READ_ACCESS_TOKEN is required");
   }
 
-  const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${Math.min(50, Math.max(1, limit))}&page=1`);
-  if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
-  const payload = await response.json() as { items?: FeedItem[] };
-  const items = Array.isArray(payload.items) ? payload.items : [];
+  const now = new Date();
+  let items: FeedItem[] = [];
+  let feedError: string | null = null;
+  try {
+    const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${Math.min(50, Math.max(1, limit))}&page=1`);
+    if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
+    const payload = await response.json() as { items?: FeedItem[] };
+    if (!Array.isArray(payload.items)) throw new Error("Invalid Vidnext feed");
+    items = payload.items;
+  } catch (error) {
+    feedError = error instanceof Error ? error.message : String(error);
+  }
   const report = { received: items.length, inserted: 0, published: 0, skipped: 0, queued: 0, errors: 0, errorDetails: [] as string[], skipReasons: { invalidId: 0, missingName: 0, missingEmbed: 0, rejectedEmbedHost: 0, alreadyExists: 0 }, sampleItems: [] as Array<{ keys: string[]; id: string; name: string; embedHost: string | null }> };
+
+  if (feedError) { report.errors++; report.errorDetails.push(feedError); }
 
   for (const item of items) {
     const tmdbId = Number(item.id);
@@ -162,83 +198,62 @@ export async function ingestMovies(limit = 50) {
     if (!item.name?.trim()) { report.skipped++; report.skipReasons.missingName++; continue; }
     if (!item.embed) { report.skipped++; report.skipReasons.missingEmbed++; continue; }
     if (!allowedEmbed(item.embed)) { report.skipped++; report.skipReasons.rejectedEmbedHost++; continue; }
-    const exists = await prisma.movie.findUnique({ where: { tmdbId }, select: { id: true, status: true, titleMn: true, descMn: true, posterUrl: true, retryAt: true, ingestTries: true } });
-    if (exists) {
-      report.skipReasons.alreadyExists++;
-      if (exists.status !== MovieStatus.live || !exists.titleMn || !exists.descMn || !exists.posterUrl) {
-        await prisma.movie.update({ where: { id: exists.id }, data: { imdb: item.imdb || null, titleEn: item.name, year: item.year || null, quality: item.quality || null, embedUrl: item.embed, status: MovieStatus.draft, retryAt: new Date(), ingestTries: 0 } });
-        report.queued++;
-      } else {
-        report.skipped++;
-      }
-      continue;
-    }
-    const created = await prisma.movie.create({
+    const result = await prisma.movie.createMany({
       data: {
         tmdbId, imdb: item.imdb || null, slug: slugify(item.name, tmdbId),
         titleEn: item.name, year: item.year || null, quality: item.quality || null,
         embedUrl: item.embed, status: MovieStatus.draft, retryAt: new Date()
-      }
+      },
+      skipDuplicates: true
     });
-    report.inserted++;
-    try {
-      const metadata = await enrichMovie({ tmdbId, titleEn: item.name, year: item.year });
-      if (!metadata) {
-        await prisma.movie.update({ where: { id: created.id }, data: { retryAt: new Date(Date.now() + 20 * 60 * 1000), ingestTries: 1 } });
-        report.queued++;
-      } else {
-        await prisma.movie.update({ where: { id: created.id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
-        report.published++;
-      }
-    } catch (error) {
-      await prisma.movie.update({ where: { id: created.id }, data: { retryAt: new Date(Date.now() + 20 * 60 * 1000), ingestTries: 1 } });
-      report.errors++;
-      report.errorDetails.push(`new movie ${item.id}: ${error instanceof Error ? error.message : String(error)}`);
+    report.inserted += result.count;
+    if (!result.count) {
+      report.skipped++;
+      report.skipReasons.alreadyExists++;
     }
-    await sleep(1200);
   }
 
-  const retries = await prisma.movie.findMany({ where: { status: MovieStatus.draft, retryAt: { lte: new Date() } }, take: 20, orderBy: { retryAt: "asc" } });
-  for (const movie of retries) {
+  // Alternate new imports and legacy refreshes so neither queue can starve.
+  const [pending, legacy] = await Promise.all([
+    prisma.movie.findMany({
+      where: { status: MovieStatus.draft, OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
+      take: 4, orderBy: { createdAt: "asc" }
+    }),
+    prisma.movie.findMany({
+      where: { status: MovieStatus.live, AND: [
+        { OR: [{ metadataVersion: null }, { metadataVersion: { not: METADATA_VERSION } }] },
+        { OR: [{ retryAt: null }, { retryAt: { lte: now } }] }
+      ] },
+      take: 4, orderBy: { updatedAt: "asc" }
+    })
+  ]);
+  const queue = Array.from({ length: Math.max(pending.length, legacy.length) },
+    (_, index) => [pending[index], legacy[index]]).flat().filter(Boolean);
+  for (const movie of queue) {
+    if (Date.now() - now.getTime() > 180_000) break;
+    const lease = new Date(Date.now() + 300_000);
+    const claimed = await prisma.movie.updateMany({
+      where: { id: movie.id, updatedAt: movie.updatedAt }, data: { retryAt: lease }
+    });
+    if (!claimed.count) continue;
     try {
       const metadata = await enrichMovie(movie);
-      if (metadata) {
-        await prisma.movie.update({ where: { id: movie.id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
-        report.published++;
-      } else {
-        const tries = movie.ingestTries + 1;
-        await prisma.movie.update({ where: { id: movie.id }, data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(24 * 60, 20 * 2 ** tries) * 60 * 1000) } });
-        report.queued++;
-      }
+      if (!metadata) throw new Error("TMDB мэдээлэл олдсонгүй");
+      const saved = await prisma.movie.updateMany({
+        where: { id: movie.id, retryAt: lease },
+        data: { ...metadata, status: MovieStatus.live, retryAt: null, ingestTries: 0 }
+      });
+      report.published += saved.count;
     } catch (error) {
       const tries = movie.ingestTries + 1;
-      await prisma.movie.update({ where: { id: movie.id }, data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(24 * 60, 20 * 2 ** tries) * 60 * 1000) } });
+      await prisma.movie.updateMany({
+        where: { id: movie.id, retryAt: lease },
+        data: { ingestTries: tries, retryAt: new Date(Date.now() + Math.min(1440, 20 * 2 ** tries) * 60_000) }
+      });
       report.errors++;
-      report.errorDetails.push(`retry movie ${movie.tmdbId}: ${error instanceof Error ? error.message : String(error)}`);
+      report.queued++;
+      report.errorDetails.push(`movie ${movie.tmdbId}: ${error instanceof Error ? error.message : String(error)}`);
     }
-    await sleep(1200);
-  }
-  // Backfill previously imported records whose metadata still came from Wikipedia.
-  const legacyMovies = await prisma.movie.findMany({
-    where: {
-      status: MovieStatus.live,
-      OR: [{ descSource: null }, { descSource: { not: { contains: "#kinomon-v2" } } }]
-    },
-    take: 10,
-    orderBy: { updatedAt: "asc" }
-  });
-  for (const movie of legacyMovies) {
-    try {
-      const metadata = await enrichMovie(movie);
-      if (metadata) {
-        await prisma.movie.update({ where: { id: movie.id }, data: metadata });
-        report.published++;
-      }
-    } catch (error) {
-      report.errors++;
-      report.errorDetails.push(`backfill movie ${movie.tmdbId}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    await sleep(1200);
   }
 
   return report;
@@ -248,6 +263,6 @@ export async function regenerateMovieMetadata(id: string) {
   const movie = await prisma.movie.findUnique({ where: { id } });
   if (!movie) throw new Error("Movie not found");
   const metadata = await enrichMovie(movie);
-  if (!metadata) throw new Error("TMDB metadata unavailable or missing poster/overview");
-  return prisma.movie.update({ where: { id }, data: { ...metadata, status: MovieStatus.live, retryAt: null } });
+  if (!metadata) throw new Error("TMDB metadata unavailable");
+  return prisma.movie.update({ where: { id }, data: { ...metadata, status: MovieStatus.live, retryAt: null, ingestTries: 0 } });
 }

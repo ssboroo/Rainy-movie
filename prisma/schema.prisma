@@ -24,6 +24,14 @@ model Movie {
   quality     String?
   embedUrl    String
   posterUrl   String?
+  backdropUrl String?
+  runtime     Int?
+  rating      Float?
+  genres      String[]    @default([])
+  directors   String[]    @default([])
+  cast        Json?
+  metadataVersion String?
+  subtitleVtt String? @db.Text
   descMn      String?
   descSource  String?
   status      MovieStatus @default(draft)

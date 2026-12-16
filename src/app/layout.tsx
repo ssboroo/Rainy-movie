@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/manrope";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RAINY MOVIE — Монгол киноны сан",
+  title: "KINOMON — Монгол киноны сан",
   description: "Монгол хэл дээрх киноны мэдээлэл, тайлбар, үзвэрийн сан.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000")
 };
