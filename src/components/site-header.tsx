@@ -8,6 +8,7 @@ export default function SiteHeader() {
       <nav aria-label="Үндсэн цэс" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-white/80 sm:gap-x-5 sm:text-sm">
         <CoffeeButton/>
         <Link href="/">Нүүр</Link>
+        <Link href="/kinonuud">Кино</Link>
         <Link href="/series">Цуврал</Link>
         <Link href="/tv-show">ТВ шоу</Link>
         <Link href="/iluu-uzsen">Их үзсэн</Link>

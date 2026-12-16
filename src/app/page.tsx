@@ -2,22 +2,40 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { MovieStatus } from "@prisma/client";
 import MovieHero from "@/components/movie-hero";
-import MovieGrid from "@/components/movie-grid";
+import HorizontalShelf from "@/components/horizontal-shelf";
 import MoviePoster from "@/components/movie-poster";
-import { getLiveMovies } from "@/lib/movies";
+import { discoverTv, tvImage } from "@/lib/tv-catalog";
+import { movieGenres } from "@/lib/movie-genres";
 
 export const dynamic = "force-dynamic";
+
+const cardFields = { id: true, tmdbId: true, slug: true, titleEn: true, year: true } as const;
+const newest = [{ createdAt: "desc" }, { id: "desc" }] as const;
+const live = { status: MovieStatus.live };
+
 export default async function HomePage() {
-  const [page, popular, featured] = await Promise.all([
-    getLiveMovies(),
-    prisma.movie.findMany({ where: { status: MovieStatus.live }, orderBy: [{ views: "desc" }, { createdAt: "desc" }], take: 6, select: { id: true, tmdbId: true, slug: true, titleMn: true, titleEn: true, year: true } }),
+  const [recent, popular, featured, categories, series, shows] = await Promise.all([
+    prisma.movie.findMany({ where: live, orderBy: [...newest], take: 24, select: cardFields }),
+    prisma.movie.findMany({ where: live, orderBy: [{ views: "desc" }, ...newest], take: 16, select: cardFields }),
     prisma.movie.findMany({
-      where: { status: MovieStatus.live, backdropUrl: { not: null } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: 6,
-      select: { slug: true, titleEn: true, titleMn: true, descMn: true, backdropUrl: true, year: true, genres: true }
-    })
+      where: { ...live, backdropUrl: { not: null } }, orderBy: [...newest], take: 6,
+      select: { slug: true, titleEn: true, descMn: true, backdropUrl: true, year: true, genres: true }
+    }),
+    Promise.all(Object.entries(movieGenres).map(async ([key, genre]) => ({
+      key, genre, movies: await prisma.movie.findMany({
+        where: { ...live, genres: { has: genre } }, orderBy: [...newest], take: 16, select: cardFields
+      })
+    }))),
+    discoverTv("series", { genre: "", country: "", page: 1, sort: "popular" }).catch(() => null),
+    discoverTv("show", { genre: "", country: "", page: 1, sort: "popular" }).catch(() => null)
   ]);
+  const movieCards = (movies: typeof recent) => movies.map(movie => <li key={movie.id}>
+    <Link href={`/kino/${movie.slug}`} className="group block">
+      <MoviePoster tmdbId={movie.tmdbId} title={movie.titleEn} year={movie.year}/>
+      <h3 className="mt-2 line-clamp-2 text-sm font-bold group-hover:text-red-400">{movie.titleEn}</h3>
+      {movie.year && <p className="mt-1 text-xs text-white/55">{movie.year}</p>}
+    </Link>
+  </li>);
   const slides = featured.flatMap(movie => movie.backdropUrl ? [{
     slug: movie.slug, title: movie.titleEn, image: movie.backdropUrl,
     description: movie.descMn, year: movie.year, genres: movie.genres
@@ -31,7 +49,25 @@ export default async function HomePage() {
         <button className="rounded-lg bg-[#e50914] px-5 text-sm font-bold">Хайх</button>
       </form>
     </div>
-    {popular.length > 0 && <section className="mx-auto max-w-[1440px] px-4 md:px-8"><div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-bold">Их үзсэн</h2><Link href="/iluu-uzsen" className="text-xs text-white/45 hover:text-white">Бүгдийг үзэх</Link></div><div className="grid grid-cols-3 gap-3 sm:grid-cols-6">{popular.map(movie => <Link key={movie.id} href={`/kino/${movie.slug}`} className="group min-w-0"><MoviePoster tmdbId={movie.tmdbId} title={movie.titleEn}/><p className="mt-2 line-clamp-2 text-xs font-semibold group-hover:text-[#e50914]">{movie.titleEn}</p></Link>)}</div></section>}
-    <section className="mx-auto mt-14 max-w-[1440px] px-4 md:px-8"><div className="mb-6"><h2 className="mt-2 text-2xl font-black md:text-3xl">Шинээр нэмэгдсэн кино</h2></div><MovieGrid initial={page}/></section>
+    <div className="mx-auto grid max-w-[1440px] gap-9 px-4 md:px-8">
+      {recent.length > 0 && <HorizontalShelf title="Шинээр нэмэгдсэн кино" href="/kinonuud">{movieCards(recent)}</HorizontalShelf>}
+      {popular.length > 0 && <HorizontalShelf title="Их үзсэн" href="/iluu-uzsen">{movieCards(popular)}</HorizontalShelf>}
+      {categories.map(({ key, genre, movies }) => movies.length > 0 &&
+        <HorizontalShelf key={key} title={genre} href={`/kinonuud?genre=${key}`}>{movieCards(movies)}</HorizontalShelf>)}
+      {([{ key: "/series", title: "Цуврал", catalog: series }, { key: "/tv-show", title: "ТВ шоу", catalog: shows }]).map(({ key, title, catalog }) =>
+        Boolean(catalog?.results.length) && <HorizontalShelf key={key} title={title} href={key}>
+          {catalog?.results.map(item => {
+            const poster = tvImage(item.poster_path);
+            return <li key={item.id}><Link href={`/series/${item.id}`} className="group block">
+              <div className="grid aspect-[2/3] place-items-center overflow-hidden rounded-xl bg-[#15171d]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {poster ? <img src={poster} alt="" loading="lazy" className="h-full w-full object-cover"/> : <span className="p-3 text-sm text-white/55">{item.name}</span>}
+              </div>
+              <h3 className="mt-2 line-clamp-2 text-sm font-bold group-hover:text-red-400">{item.name}</h3>
+            </Link></li>;
+          })}
+        </HorizontalShelf>)}
+      {!recent.length && <p className="text-sm text-white/65">Одоогоор кино нэмэгдээгүй байна.</p>}
+    </div>
   </main>;
 }

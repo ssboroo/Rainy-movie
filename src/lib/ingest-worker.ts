@@ -168,7 +168,7 @@ async function localizeMovie(descriptionEn: string) {
   return { descMn, metadataVersion: METADATA_VERSION };
 }
 
-export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5) {
+export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5, rotateHistory = false) {
   if (!process.env.TMDB_API_KEY && !process.env.TMDB_API_READ_ACCESS_TOKEN) {
     throw new Error("TMDB_API_KEY or TMDB_API_READ_ACCESS_TOKEN is required");
   }
@@ -178,16 +178,26 @@ export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5) {
   const pageSize = Math.min(50, Math.max(1, limit));
   const feedErrors: string[] = [];
   let pagesFetched = 0;
-  for (let page = startPage; page < startPage + pageCount; page++) {
+  const examinedPages: number[] = [];
+  let totalPages = 0;
+  const slot = Math.floor(now.getTime() / (20 * 60_000));
+  for (let index = 0; index < pageCount; index++) {
+    const page = rotateHistory && index > 0 && totalPages > 1
+      ? 2 + (slot * (pageCount - 1) + index - 1) % (totalPages - 1)
+      : startPage + index;
+    if (examinedPages.includes(page)) break;
     if (Date.now() - now.getTime() > 60_000) break;
     try {
       const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${pageSize}&page=${page}`, {}, 2);
       if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
-      const payload = await response.json() as { items?: FeedItem[] };
+      const payload = await response.json() as { items?: FeedItem[]; pagination?: { total_pages?: number } };
       if (!Array.isArray(payload.items)) throw new Error("Invalid Vidnext feed");
       pagesFetched++;
+      examinedPages.push(page);
       items.push(...payload.items);
-      if (payload.items.length < pageSize) break;
+      const reportedPages = Number(payload.pagination?.total_pages);
+      if (index === 0 && Number.isSafeInteger(reportedPages) && reportedPages > 0) totalPages = Math.min(10_000, reportedPages);
+      if (payload.items.length < pageSize && (!rotateHistory || totalPages < 2)) break;
     } catch (error) {
       feedErrors.push(`page ${page}: ${error instanceof Error ? error.message : String(error)}`);
       break;
@@ -293,7 +303,7 @@ export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5) {
     prisma.movie.count({ where: { status: MovieStatus.draft } })
   ]);
 
-  return { ...report, pagesFetched, catalogPublished, pendingRefresh, pendingImport };
+  return { ...report, pagesFetched, examinedPages, catalogPublished, pendingRefresh, pendingImport };
 }
 
 export async function regenerateMovieMetadata(id: string) {

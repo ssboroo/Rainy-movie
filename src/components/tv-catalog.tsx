@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Clapperboard, ChevronLeft, ChevronRight } from "lucide-react";
+import { catalogYear, catalogYears } from "@/lib/catalog-year";
 import { discoverTv, seriesGenres, showGenres, tvCountries, tvImage } from "@/lib/tv-catalog";
 
-export type TvSearch = { genre?: string; country?: string; page?: string; sort?: string };
+export type TvSearch = { genre?: string; country?: string; page?: string; sort?: string; year?: string };
 
 export default async function TvCatalog({ kind, search }: { kind: "series" | "show"; search: TvSearch }) {
   const path = kind === "series" ? "/series" : "/tv-show";
@@ -10,15 +11,17 @@ export default async function TvCatalog({ kind, search }: { kind: "series" | "sh
   const genres: Record<string, string> = kind === "series" ? seriesGenres : showGenres;
   const genre = typeof search.genre === "string" && Object.hasOwn(genres, search.genre) ? search.genre : "";
   const country = typeof search.country === "string" && Object.hasOwn(tvCountries, search.country) ? search.country : "";
+  const year = catalogYear(search.year);
   const sort = search.sort === "latest" ? "latest" : "popular";
   const requested = Number(search.page ?? 1);
   const page = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, 500) : 1;
-  const catalog = await discoverTv(kind, { genre, country, sort, page }).catch(() => null);
+  const catalog = await discoverTv(kind, { genre, country, sort, page, year }).catch(() => null);
 
   function href(nextPage: number) {
     const query = new URLSearchParams({ page: String(nextPage), sort });
     if (genre) query.set("genre", genre);
     if (country) query.set("country", country);
+    if (year) query.set("year", String(year));
     return `${path}?${query}`;
   }
 
@@ -31,7 +34,7 @@ export default async function TvCatalog({ kind, search }: { kind: "series" | "sh
             className={`rounded-full px-4 py-2 text-sm font-bold ${path === url ? "bg-[#e50914] text-white" : "bg-white/10 hover:bg-white/15"}`}>{label}</Link>)}
       </div>
     </div>
-    <form action={path} className="mb-8 grid gap-3 rounded-xl border border-white/10 bg-[#111319] p-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+    <form action={path} className="mb-8 grid gap-3 rounded-xl border border-white/10 bg-[#111319] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end">
       <label className="grid gap-1.5 text-sm">Төрөл
         <select name="genre" defaultValue={genre} className="rounded-lg border border-white/15 bg-[#08090c] px-3 py-2.5">
           <option value="">Бүх төрөл</option>
@@ -44,6 +47,13 @@ export default async function TvCatalog({ kind, search }: { kind: "series" | "sh
           {Object.entries(tvCountries).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
+      <div className="grid gap-1.5 text-sm">
+        <label htmlFor="tv-year">Анх гарсан он</label>
+        <select id="tv-year" name="year" defaultValue={year ?? ""} className="rounded-lg border border-white/15 bg-[#08090c] px-3 py-2.5">
+          <option value="">Бүх он</option>
+          {catalogYears.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </div>
       <label className="grid gap-1.5 text-sm">Эрэмбэ
         <select name="sort" defaultValue={sort} className="rounded-lg border border-white/15 bg-[#08090c] px-3 py-2.5">
           <option value="popular">Алдартай</option><option value="latest">Шинэ</option>

@@ -18,6 +18,12 @@ const response = await fetch(endpoint, {
 
 const body = await response.text();
 console.log(`Ingest endpoint returned HTTP ${response.status}`);
-console.log(body);
+try {
+  const { received, inserted, catalogPublished, published, pendingImport, pendingRefresh, examinedPages, errors } = JSON.parse(body);
+  if (response.ok) console.log(JSON.stringify({ received, inserted, catalogPublished, published, pendingImport, pendingRefresh, examinedPages, errors }));
+} catch {
+  if (response.ok) console.error("Import response did not contain JSON");
+}
+if (!response.ok) console.error(body.slice(0, 600));
 
 if (!response.ok) process.exit(1);

@@ -14,6 +14,7 @@ export const tvCountries = {
 export type TvEntry = {
   id: number; name: string; poster_path: string | null; backdrop_path: string | null;
   overview: string; first_air_date: string; origin_country: string[]; vote_average: number;
+  seasons?: { season_number: number; name: string; episode_count: number }[];
   number_of_seasons?: number; number_of_episodes?: number; genres?: { id: number; name: string }[];
 };
 
@@ -35,11 +36,12 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
   return response.json() as Promise<T>;
 }
 
-export async function discoverTv(kind: "series" | "show", input: { genre: string; country: string; page: number; sort: string }) {
+export async function discoverTv(kind: "series" | "show", input: { genre: string; country: string; page: number; sort: string; year?: number }) {
   const shows = Object.keys(showGenres).join("|");
   return tmdb<DiscoverResult>("/discover/tv", {
     include_adult: "false", include_null_first_air_dates: "false",
     page: String(input.page), sort_by: input.sort === "latest" ? "first_air_date.desc" : "popularity.desc",
+    ...(input.year ? { first_air_date_year: String(input.year) } : {}),
     ...(input.country ? { with_origin_country: input.country } : {}),
     ...(input.genre ? { with_genres: input.genre } : {}),
     ...(kind === "show" && !input.genre ? { with_genres: shows } : {}),
@@ -49,6 +51,12 @@ export async function discoverTv(kind: "series" | "show", input: { genre: string
 
 export function getTvDetails(id: string) {
   return tmdb<TvEntry>(`/tv/${id}`);
+}
+
+type TvSeason = { episodes: { id: number; episode_number: number; name: string; air_date?: string | null }[] };
+
+export function getTvSeason(id: string, season: number) {
+  return tmdb<TvSeason>(`/tv/${id}/season/${season}`);
 }
 
 export function tvImage(path: string | null, size: "w342" | "w780" = "w342") {

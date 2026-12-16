@@ -71,8 +71,8 @@ export async function getVidnextTrending(period: "day" | "week" | "month" = "wee
   return { ...payload, items: await enrich(Array.isArray(payload.items) ? payload.items : []) };
 }
 
-export async function getVidnextShows(options: { lookup?: string } = {}): Promise<VidnextPage> {
-  const params = new URLSearchParams({ sort: "latest_episode", limit: "24" });
+export async function getVidnextShows(options: { lookup?: string; page?: number } = {}): Promise<VidnextPage> {
+  const params = new URLSearchParams({ sort: "latest_episode", limit: "50", page: String(options.page ?? 1) });
   if (options.lookup) params.set("q", options.lookup);
   const response = await fetch(`${API}/shows?${params}`, { next: { revalidate: 900 }, signal: AbortSignal.timeout(6500) });
   if (!response.ok) throw new Error(`Vidnext shows API error: ${response.status}`);
@@ -89,4 +89,22 @@ export function toMovie(item: VidnextItem, type: "movie" | "series" = "movie"): 
     poster: item.poster || undefined,
     type
   };
+}
+
+export async function getVidnextShowTemplate(id: string, name: string): Promise<string | null> {
+  for (let page = 1; page <= 2; page++) {
+    const result = await getVidnextShows({ lookup: name.slice(0, 100), page });
+    const template = result.items.find(show => String(show.id) === id)?.embed;
+    if (template?.includes("{season}") && template.includes("{episode}")) return template;
+    if (!result.pagination?.next) break;
+  }
+  return null;
+}
+
+export function episodeEmbed(template: string | null, season: number, episode: number) {
+  if (!template || !Number.isSafeInteger(season) || season < 0 || !Number.isSafeInteger(episode) || episode < 1) return null;
+  const src = template.replaceAll("{season}", String(season)).replaceAll("{episode}", String(episode));
+  if (!URL.canParse(src)) return null;
+  const url = new URL(src);
+  return url.protocol === "https:" && (url.hostname === "vidnext.pro" || url.hostname.endsWith(".vidnext.pro")) ? url.href : null;
 }
