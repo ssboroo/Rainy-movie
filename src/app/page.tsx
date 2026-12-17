@@ -125,7 +125,7 @@ export default async function HomePage() {
             </Link></li>;
           })}
         </HorizontalShelf>)}
-      {!catalog ? <p role="status" className="text-sm text-white/65">Киноны жагсаалтыг түр ачаалж чадсангүй. <a className="underline" href="/">Дахин ачаалах</a></p> :
+      {!catalog ? <div role="status" className="text-sm text-white/65"><p>Киноны жагсаалтыг түр ачаалж чадсангүй.</p><form action="/"><button className="mt-2 underline">Дахин ачаалах</button></form></div> :
         !recent.length && <p className="text-sm text-white/65">Одоогоор кино нэмэгдээгүй байна.</p>}
     </div>
   </main>;
