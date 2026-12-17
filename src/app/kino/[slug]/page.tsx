@@ -57,7 +57,7 @@ export default async function MoviePage({ params }: { params: Promise<{ slug: st
       <div className="mx-auto max-w-6xl px-4 py-8 md:px-8 md:py-12">
         <Link href="/" className="text-sm font-extrabold tracking-widest">KINO<span className="text-[#ff363e]">MON</span></Link>
         <div className="mt-8 grid items-end gap-6 sm:grid-cols-[170px_1fr] md:grid-cols-[230px_1fr] md:gap-10">
-          <div className="w-32 sm:w-full"><MoviePoster tmdbId={movie.tmdbId} title={title}/></div>
+          <div className="w-32 sm:w-full"><MoviePoster posterUrl={movie.posterUrl} title={title}/></div>
           <div>
             <h1 className="text-3xl font-extrabold md:text-5xl">{title}</h1>
             <div className="mt-4 flex flex-wrap gap-3 text-sm text-white/80">

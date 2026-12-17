@@ -11,7 +11,7 @@ import { movieGenres } from "@/lib/movie-genres";
 
 export const dynamic = "force-dynamic";
 
-const cardFields = { id: true, tmdbId: true, slug: true, titleEn: true, year: true } as const;
+const cardFields = { id: true, tmdbId: true, slug: true, titleEn: true, year: true, posterUrl: true } as const;
 const newest = [{ createdAt: "desc" }, { id: "desc" }] as const;
 const live = { status: MovieStatus.live };
 
@@ -44,10 +44,10 @@ async function loadMovieShelves() {
 
   type Card = (typeof recent)[number];
   const genreRows = await prisma.$queryRaw<(Card & { genre: string })[]> `
-    SELECT shelf.genre, movie.id, movie."tmdbId", movie.slug, movie."titleEn", movie.year
+    SELECT shelf.genre, movie.id, movie."tmdbId", movie.slug, movie."titleEn", movie.year, movie."posterUrl"
     FROM unnest(ARRAY[${Prisma.join(Object.values(movieGenres))}]::text[]) AS shelf(genre)
     CROSS JOIN LATERAL (
-      SELECT id, "tmdbId", slug, "titleEn", year, "createdAt"
+      SELECT id, "tmdbId", slug, "titleEn", year, "posterUrl", "createdAt"
       FROM "Movie"
       WHERE status = 'live' AND shelf.genre = ANY(genres)
       ORDER BY "createdAt" DESC, id DESC LIMIT 16
@@ -63,7 +63,7 @@ async function loadMovieShelves() {
   return { recent, popular, featured, categories, movieCount, recentReleases };
 }
 
-const readMovieShelves = unstable_cache(loadMovieShelves, ["home-movie-shelves-v1"], { revalidate: 120 });
+const readMovieShelves = unstable_cache(loadMovieShelves, ["home-movie-shelves-v2"], { revalidate: 120 });
 let pendingShelves: ReturnType<typeof readMovieShelves> | undefined;
 
 function movieShelves() {
@@ -85,7 +85,7 @@ export default async function HomePage() {
   };
   const movieCards = (movies: typeof recent) => movies.map(movie => <li key={movie.id}>
     <Link href={`/kino/${movie.slug}`} className="group block">
-      <MoviePoster tmdbId={movie.tmdbId} title={movie.titleEn} year={movie.year}/>
+      <MoviePoster posterUrl={movie.posterUrl} title={movie.titleEn} year={movie.year}/>
       <h3 className="mt-2 line-clamp-2 text-sm font-bold group-hover:text-red-400">{movie.titleEn}</h3>
       {movie.year && <p className="mt-1 text-xs text-white/55">{movie.year}</p>}
     </Link>

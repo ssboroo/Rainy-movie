@@ -16,7 +16,7 @@ export default async function MoviesPage({ searchParams }: { searchParams: Promi
     where: { status: "live", year, ...(genre ? { genres: { has: movieGenres[genre] } } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * pageSize, take: pageSize + 1,
-    select: { id: true, titleEn: true, slug: true, tmdbId: true, year: true }
+    select: { id: true, titleEn: true, slug: true, tmdbId: true, year: true, posterUrl: true }
   });
   function pageLink(next: number) {
     return `/kinonuud?page=${next}${genre ? `&genre=${genre}` : ""}${year ? `&year=${year}` : ""}`;
@@ -40,7 +40,7 @@ export default async function MoviesPage({ searchParams }: { searchParams: Promi
     </form>
     <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {movies.slice(0, pageSize).map(movie => <li key={movie.id}><Link href={`/kino/${movie.slug}`} className="group block">
-        <MoviePoster tmdbId={movie.tmdbId} title={movie.titleEn} year={movie.year}/>
+        <MoviePoster posterUrl={movie.posterUrl} title={movie.titleEn} year={movie.year}/>
         <h2 className="mt-2 line-clamp-2 text-sm font-bold group-hover:text-red-400">{movie.titleEn}</h2>
       </Link></li>)}
     </ul>
