@@ -68,6 +68,36 @@ async function fetchTMDBMovie(tmdbId: number): Promise<TMDBMovie | null> {
   return movie;
 }
 
+async function translatePublicSynopsis(text: string) {
+  const parts: string[] = [];
+  let segment = "";
+  for (const word of text.split(/\s+/u)) {
+    const next = segment ? `${segment} ${word}` : word;
+    if (Buffer.byteLength(next) > 475) {
+      if (!segment || Buffer.byteLength(word) > 475) throw new Error("Translation segment is too large");
+      parts.push(segment);
+      segment = word;
+    } else {
+      segment = next;
+    }
+  }
+  if (segment) parts.push(segment);
+
+  const translated: string[] = [];
+  for (const part of parts) {
+    const url = new URL("https://api.mymemory.translated.net/get");
+    url.search = new URLSearchParams({ q: part, langpair: "en|mn" }).toString();
+    const response = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    if (!response.ok) throw new Error(`Translation failed: HTTP ${response.status}`);
+    const result = await response.json() as { responseStatus?: number; responseData?: { translatedText?: string } };
+    if (Number(result.responseStatus) !== 200) throw new Error(`Translation failed: HTTP ${Number(result.responseStatus) || 502}`);
+    const value = result.responseData?.translatedText?.trim();
+    if (!value || !/[А-Яа-яЁёӨөҮү]/u.test(value)) throw new Error("Translation provider returned invalid Mongolian text");
+    translated.push(value);
+  }
+  return translated.join(" ");
+}
+
 async function translateSynopsis(text: string): Promise<string> {
   const normalized = text.trim();
   if (!normalized) throw new Error("Cannot translate empty text");
@@ -123,23 +153,22 @@ async function translateSynopsis(text: string): Promise<string> {
       });
     }
   }
-  if (!translated || !translated.ok) {
-    throw new Error(`Translation failed: HTTP ${translated?.status || "unknown"}`);
+  let targetText: string;
+  if (!translated?.ok) {
+    if (!translated || ![401, 403, 429, 503].includes(translated.status)) {
+      throw new Error(`Translation failed: HTTP ${translated?.status || "unknown"}`);
+    }
+    targetText = await translatePublicSynopsis(normalized);
+  } else {
+    const result = await translated.json() as {
+      result?: { response?: string };
+      translatedText?: string;
+      data?: { translations?: Array<{ translatedText?: string }> };
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    targetText = (result.choices?.[0]?.message?.content || result.result?.response ||
+      result.translatedText || result.data?.translations?.[0]?.translatedText || "").trim();
   }
-
-  const result = await translated.json() as {
-    result?: { response?: string };
-    translatedText?: string;
-    data?: { translations?: Array<{ translatedText?: string }> };
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const targetText = (
-    result.choices?.[0]?.message?.content ||
-    result.result?.response ||
-    result.translatedText ||
-    result.data?.translations?.[0]?.translatedText ||
-    ""
-  ).trim();
   if (!targetText || !/[А-Яа-яЁёӨөҮү]/u.test(targetText)) throw new Error("Translation provider returned invalid Mongolian text");
 
   await prisma.translationCache.upsert({
