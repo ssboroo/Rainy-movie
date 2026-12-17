@@ -32,6 +32,7 @@ model Movie {
   cast        Json?
   metadataVersion String?
   subtitleVtt String? @db.Text
+  descEn      String? @db.Text
   descMn      String?
   descSource  String?
   status      MovieStatus @default(draft)

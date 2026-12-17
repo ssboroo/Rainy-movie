@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import FullscreenPlayer from "@/components/fullscreen-player";
 import MoviePlayer from "@/components/movie-player";
 import ViewCounter from "@/components/view-counter";
+import MovieSynopsis from "@/components/movie-synopsis";
 import MoviePoster from "@/components/movie-poster";
 
 export const revalidate = 900;
@@ -53,7 +54,8 @@ export default async function MoviePage({ params }: { params: Promise<{ slug: st
             </div>
             {movie.genres.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{movie.genres.map(genre =>
               <li key={genre} className="rounded-full border border-white/20 px-3 py-1 text-xs">{genre}</li>)}</ul>}
-            <p className="mt-5 max-w-3xl whitespace-pre-line text-sm leading-7 text-white/80">{movie.descMn || "Киноны тайлбар одоогоор алга."}</p>
+            <MovieSynopsis key={movie.slug} slug={movie.slug} english={movie.descEn} mongolian={movie.descMn}
+              inline={Boolean(process.env.GOOGLE_TRANSLATE_SCRIPT_URL && process.env.GOOGLE_TRANSLATE_SCRIPT_TOKEN)}/>
             {movie.directors.length > 0 && <p className="mt-4 text-sm text-white/70"><strong className="text-white">Найруулагч</strong> · {movie.directors.join(", ")}</p>}
           </div>
         </div>
