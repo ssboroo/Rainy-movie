@@ -22,6 +22,7 @@ type TMDBMovie = { id: number; title?: string; original_title?: string; overview
   vote_average?: number;
   vote_count?: number;
   genres?: { id: number; name: string }[];
+  translations?: { translations?: { iso_639_1: string; data?: { overview?: string } }[] };
   credits?: {
     crew?: { job: string; name: string }[];
     cast?: { id: number; name: string; character: string; profile_path: string | null }[];
@@ -57,7 +58,7 @@ async function fetchTMDBMovie(tmdbId: number): Promise<TMDBMovie | null> {
   if (!key && !token) throw new Error("TMDB_API_KEY or TMDB_API_READ_ACCESS_TOKEN is required");
   const url = new URL(`${TMDB}/movie/${tmdbId}`);
   url.searchParams.set("language", "en-US");
-  url.searchParams.set("append_to_response", "credits");
+  url.searchParams.set("append_to_response", "credits,translations");
   if (key) url.searchParams.set("api_key", key);
   const response = await fetchWithBackoff(url.toString(), token ? { Authorization: `Bearer ${token}` } : {});
   if (response.status === 404) return null;
@@ -79,6 +80,12 @@ async function translateSynopsis(text: string): Promise<string> {
   if (!endpoint || !apiKey) throw new Error("TRANSLATE_API_URL and TRANSLATE_API_KEY are required");
 
   const url = new URL(endpoint);
+  const isCloudflare = url.hostname === "api.cloudflare.com";
+  const model = getTranslationModel();
+  const messages = [
+    { role: "system", content: "You are a native Mongolian film editor. Translate the complete film synopsis into natural contemporary Mongolian Cyrillic (Khalkha), preserving every factual detail and name. Avoid Russian and English filler. Return only the finished Mongolian text." },
+    { role: "user", content: JSON.stringify({ text: normalized }) }
+  ];
   const isOpenRouter = url.hostname === "openrouter.ai";
   const isChatCompletions = isOpenRouter || url.pathname.replace(/\/$/, "").endsWith("/chat/completions");
   const headers: Record<string, string> = {
@@ -94,14 +101,7 @@ async function translateSynopsis(text: string): Promise<string> {
   let translated: Response | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     const body = isChatCompletions
-      ? {
-          model: getTranslationModel(),
-          messages: [
-            { role: "system", content: "You are a native Mongolian film editor. Write natural contemporary Mongolian Cyrillic (Khalkha), not literal English syntax. Translate the complete film synopsis into polished cinematic prose with correct Mongolian grammar, spelling and case endings. Preserve every factual detail and character name; do not invent plot details or spoilers. Avoid Russian and English filler, awkward calques and unnecessary transliteration. Return only the finished Mongolian text." },
-            { role: "user", content: JSON.stringify({ text: normalized }) }
-          ],
-          temperature: 0.2
-        }
+      ? { model, messages, temperature: 0.2 }
       : { q: normalized, source: "en", target: "mn", format: "text", api_key: apiKey };
 
     translated = await fetch(url.toString(), {
@@ -115,17 +115,27 @@ async function translateSynopsis(text: string): Promise<string> {
     await sleep(retryAfter > 0 ? Math.min(5000, retryAfter * 1000) : Math.min(30000, 1500 * 2 ** attempt));
   }
 
+  if (isCloudflare && translated && [400, 403, 404, 405].includes(translated.status) && /^@cf\/[\w./-]+$/.test(model)) {
+    const match = url.pathname.match(/^\/client\/v4\/accounts\/([a-f0-9]{32})\/ai(?:\/|$)/i);
+    if (match) {
+      translated = await fetch(`https://api.cloudflare.com/client/v4/accounts/${match[1]}/ai/run/${model}`, {
+        method: "POST", headers, body: JSON.stringify({ messages, temperature: 0.2 }), signal: AbortSignal.timeout(12000)
+      });
+    }
+  }
   if (!translated || !translated.ok) {
     throw new Error(`Translation failed: HTTP ${translated?.status || "unknown"}`);
   }
 
   const result = await translated.json() as {
+    result?: { response?: string };
     translatedText?: string;
     data?: { translations?: Array<{ translatedText?: string }> };
     choices?: Array<{ message?: { content?: string } }>;
   };
   const targetText = (
     result.choices?.[0]?.message?.content ||
+    result.result?.response ||
     result.translatedText ||
     result.data?.translations?.[0]?.translatedText ||
     ""
@@ -149,7 +159,7 @@ async function readMovieMetadata(movie: { tmdbId: number; titleEn: string; year?
   if (!titleEn) return null;
   const year = Number(source.release_date?.slice(0, 4)) || movie.year || null;
   return {
-    titleEn, descriptionEn, posterUrl: posterUrl || null, year,
+    titleEn, descriptionEn, officialMn: source.translations?.translations?.find(row => row.iso_639_1 === "mn" && row.data?.overview?.trim())?.data?.overview?.trim(), posterUrl: posterUrl || null, year,
     descSource: `https://www.themoviedb.org/movie/${movie.tmdbId}`,
     backdropUrl: source.backdrop_path ? `https://image.tmdb.org/t/p/w1280${source.backdrop_path}` : null,
     runtime: source.runtime || null,
@@ -163,8 +173,8 @@ async function readMovieMetadata(movie: { tmdbId: number; titleEn: string; year?
   };
 }
 
-async function localizeMovie(descriptionEn: string) {
-  const descMn = descriptionEn ? await translateSynopsis(descriptionEn) : null;
+async function localizeMovie(descriptionEn: string, officialMn?: string) {
+  const descMn = officialMn || (descriptionEn ? await translateSynopsis(descriptionEn) : null);
   return { descMn, metadataVersion: METADATA_VERSION };
 }
 
@@ -180,20 +190,23 @@ export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5, rot
   let pagesFetched = 0;
   const examinedPages: number[] = [];
   let totalPages = 0;
+  const releaseYears = [2026, 2025];
   const slot = Math.floor(now.getTime() / (20 * 60_000));
   for (let index = 0; index < pageCount; index++) {
-    const page = rotateHistory && index > 0 && totalPages > 1
+    const focusYear = rotateHistory && index > 0 && index <= releaseYears.length ? releaseYears[index - 1] : undefined;
+    const page = focusYear ? 1 + (slot % (focusYear === 2026 ? 5 : 7))
+      : rotateHistory && index > 0 && totalPages > 1
       ? 2 + (slot * (pageCount - 1) + index - 1) % (totalPages - 1)
       : startPage + index;
-    if (examinedPages.includes(page)) break;
+    if (!focusYear && examinedPages.includes(page)) break;
     if (Date.now() - now.getTime() > 60_000) break;
     try {
-      const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${pageSize}&page=${page}`, {}, 2);
+      const response = await fetchWithBackoff(`${VIDNEXT}/movies?sort=added&limit=${pageSize}&page=${page}${focusYear ? `&year=${focusYear}` : ""}`, {}, 2);
       if (!response.ok) throw new Error(`Vidnext feed failed: ${response.status}`);
       const payload = await response.json() as { items?: FeedItem[]; pagination?: { total_pages?: number } };
       if (!Array.isArray(payload.items)) throw new Error("Invalid Vidnext feed");
       pagesFetched++;
-      examinedPages.push(page);
+      if (!focusYear) examinedPages.push(page);
       items.push(...payload.items);
       const reportedPages = Number(payload.pagination?.total_pages);
       if (index === 0 && Number.isSafeInteger(reportedPages) && reportedPages > 0) totalPages = Math.min(10_000, reportedPages);
@@ -238,7 +251,7 @@ export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5, rot
   const [pending, legacy] = await Promise.all([
     prisma.movie.findMany({
       where: { status: MovieStatus.draft, OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
-      take: 65, orderBy: { createdAt: "asc" }
+      take: 65, orderBy: [{ year: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }]
     }),
     prisma.movie.findMany({
       where: { status: MovieStatus.live, AND: [
@@ -260,21 +273,21 @@ export async function ingestMovies(limit = 50, startPage = 1, pageCount = 5, rot
     try {
       const details = await readMovieMetadata(movie);
       if (!details) throw new Error("TMDB мэдээлэл олдсонгүй");
-      const { descriptionEn, ...metadata } = details;
+      const { descriptionEn, officialMn, ...metadata } = details;
       const stored = await prisma.movie.updateMany({
         where: { id: movie.id, retryAt: lease },
         data: { ...metadata, status: MovieStatus.live }
       });
       if (!stored.count) continue;
       if (movie.status === MovieStatus.draft) catalogPublished += stored.count;
-      if (translationPaused && descriptionEn) {
+      if (translationPaused && descriptionEn && !officialMn) {
         await prisma.movie.updateMany({ where: { id: movie.id, retryAt: lease }, data: {
           retryAt: new Date(Date.now() + 20 * 60_000)
         } });
         report.queued++;
         continue;
       }
-      const localized = await localizeMovie(descriptionEn);
+      const localized = await localizeMovie(descriptionEn, officialMn);
       const saved = await prisma.movie.updateMany({
         where: { id: movie.id, retryAt: lease },
         data: { ...localized, status: MovieStatus.live, retryAt: null, ingestTries: 0 }
@@ -311,8 +324,8 @@ export async function regenerateMovieMetadata(id: string) {
   if (!movie) throw new Error("Movie not found");
   const details = await readMovieMetadata(movie);
   if (!details) throw new Error("TMDB metadata unavailable");
-  const { descriptionEn, ...metadata } = details;
+  const { descriptionEn, officialMn, ...metadata } = details;
   await prisma.movie.update({ where: { id }, data: metadata });
-  const localized = await localizeMovie(descriptionEn);
+  const localized = await localizeMovie(descriptionEn, officialMn);
   return prisma.movie.update({ where: { id }, data: { ...localized, status: MovieStatus.live, retryAt: null, ingestTries: 0 } });
 }

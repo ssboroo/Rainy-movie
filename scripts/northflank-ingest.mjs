@@ -19,8 +19,8 @@ const response = await fetch(endpoint, {
 const body = await response.text();
 console.log(`Ingest endpoint returned HTTP ${response.status}`);
 try {
-  const { received, inserted, catalogPublished, published, pendingImport, pendingRefresh, examinedPages, errors } = JSON.parse(body);
-  if (response.ok) console.log(JSON.stringify({ received, inserted, catalogPublished, published, pendingImport, pendingRefresh, examinedPages, errors }));
+  const { received, inserted, catalogPublished, published, pendingImport, pendingRefresh, examinedPages, errors, errorDetails } = JSON.parse(body);
+  if (response.ok) console.log(JSON.stringify({ received, inserted, catalogPublished, published, pendingImport, pendingRefresh, examinedPages, errors, firstError: errorDetails?.[0] }));
 } catch {
   if (response.ok) console.error("Import response did not contain JSON");
 }

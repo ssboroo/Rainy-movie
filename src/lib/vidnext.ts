@@ -98,7 +98,9 @@ export async function getVidnextShowTemplate(id: string, name: string): Promise<
     if (template?.includes("{season}") && template.includes("{episode}")) return template;
     if (!result.pagination?.next) break;
   }
-  return null;
+  const recent = await getVidnextShows();
+  const template = recent.items.find(show => String(show.id) === id)?.embed;
+  return template?.includes("{season}") && template.includes("{episode}") ? template : null;
 }
 
 export function episodeEmbed(template: string | null, season: number, episode: number) {
