@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { MovieStatus } from "@prisma/client";
+import { MovieStatus, Prisma } from "@prisma/client";
+import { unstable_cache } from "next/cache";
 import MovieHero from "@/components/movie-hero";
 import HorizontalShelf from "@/components/horizontal-shelf";
 import MoviePoster from "@/components/movie-poster";
@@ -33,23 +34,55 @@ async function featuredMovies() {
   });
 }
 
-export default async function HomePage() {
-  const [recent, popular, featured, categories, series, shows, movieCount, recentReleases] = await Promise.all([
+async function loadMovieShelves() {
+  const [recent, popular, featured, movieCount] = await Promise.all([
     prisma.movie.findMany({ where: live, orderBy: [...newest], take: 24, select: cardFields }),
     prisma.movie.findMany({ where: live, orderBy: [{ views: "desc" }, ...newest], take: 16, select: cardFields }),
     featuredMovies(),
-    Promise.all(Object.entries(movieGenres).map(async ([key, genre]) => ({
-      key, genre, movies: await prisma.movie.findMany({
-        where: { ...live, genres: { has: genre } }, orderBy: [...newest], take: 16, select: cardFields
-      })
-    }))),
-    discoverTv("series", { genre: "", country: "", page: 1, sort: "popular" }).catch(() => null),
-    discoverTv("show", { genre: "", country: "", page: 1, sort: "popular" }).catch(() => null),
-    prisma.movie.count({ where: live }),
-    Promise.all([2026, 2025].map(async year => ({
-      year, movies: await prisma.movie.findMany({ where: { ...live, year }, orderBy: [...newest], take: 16, select: cardFields })
-    })))
+    prisma.movie.count({ where: live })
   ]);
+
+  type Card = (typeof recent)[number];
+  const genreRows = await prisma.$queryRaw<(Card & { genre: string })[]> `
+    SELECT shelf.genre, movie.id, movie."tmdbId", movie.slug, movie."titleEn", movie.year
+    FROM unnest(ARRAY[${Prisma.join(Object.values(movieGenres))}]::text[]) AS shelf(genre)
+    CROSS JOIN LATERAL (
+      SELECT id, "tmdbId", slug, "titleEn", year, "createdAt"
+      FROM "Movie"
+      WHERE status = 'live' AND shelf.genre = ANY(genres)
+      ORDER BY "createdAt" DESC, id DESC LIMIT 16
+    ) AS movie
+    ORDER BY shelf.genre, movie."createdAt" DESC, movie.id DESC
+  `;
+  const categories = Object.entries(movieGenres).map(([key, genre]) => ({
+    key, genre, movies: genreRows.filter(movie => movie.genre === genre)
+  }));
+  const recentReleases = await Promise.all([2026, 2025].map(async year => ({
+    year, movies: await prisma.movie.findMany({ where: { ...live, year }, orderBy: [...newest], take: 16, select: cardFields })
+  })));
+  return { recent, popular, featured, categories, movieCount, recentReleases };
+}
+
+const readMovieShelves = unstable_cache(loadMovieShelves, ["home-movie-shelves-v1"], { revalidate: 120 });
+let pendingShelves: ReturnType<typeof readMovieShelves> | undefined;
+
+function movieShelves() {
+  pendingShelves ??= readMovieShelves().finally(() => { pendingShelves = undefined; });
+  return pendingShelves;
+}
+
+export default async function HomePage() {
+  const [catalog, series, shows] = await Promise.all([
+    movieShelves().catch((error: unknown) => {
+      console.error("Home movie catalog unavailable", error instanceof Error ? error.name : typeof error);
+      return null;
+    }),
+    discoverTv("series", { genre: "", country: "", page: 1, sort: "popular" }).catch(() => null),
+    discoverTv("show", { genre: "", country: "", page: 1, sort: "popular" }).catch(() => null)
+  ]);
+  const { recent, popular, featured, categories, movieCount, recentReleases } = catalog ?? {
+    recent: [], popular: [], featured: [], categories: [], movieCount: 0, recentReleases: []
+  };
   const movieCards = (movies: typeof recent) => movies.map(movie => <li key={movie.id}>
     <Link href={`/kino/${movie.slug}`} className="group block">
       <MoviePoster tmdbId={movie.tmdbId} title={movie.titleEn} year={movie.year}/>
@@ -65,7 +98,7 @@ export default async function HomePage() {
     <MovieHero slides={slides}/>
     <div className="mx-auto max-w-[1440px] px-4 py-7 md:px-8">
       {!slides.length && <h1 className="mb-5 text-4xl font-extrabold">Киноны сан</h1>}
-      <Link href="/kinonuud" className="mb-4 inline-flex rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-sm font-bold">Нийт {new Intl.NumberFormat("mn-MN").format(movieCount)} кино</Link>
+      {catalog && <Link href="/kinonuud" className="mb-4 inline-flex rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-sm font-bold">Нийт {new Intl.NumberFormat("mn-MN").format(movieCount)} кино</Link>}
       <form action="/search" className="flex max-w-xl gap-2">
         <input name="q" aria-label="Киноны нэр" placeholder="Киноны нэрээр хайх" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-[#111319] px-4 py-3 text-sm outline-none focus:border-[#e50914]"/>
         <button className="rounded-lg bg-[#e50914] px-5 text-sm font-bold">Хайх</button>
@@ -92,7 +125,8 @@ export default async function HomePage() {
             </Link></li>;
           })}
         </HorizontalShelf>)}
-      {!recent.length && <p className="text-sm text-white/65">Одоогоор кино нэмэгдээгүй байна.</p>}
+      {!catalog ? <p role="status" className="text-sm text-white/65">Киноны жагсаалтыг түр ачаалж чадсангүй. <a className="underline" href="/">Дахин ачаалах</a></p> :
+        !recent.length && <p className="text-sm text-white/65">Одоогоор кино нэмэгдээгүй байна.</p>}
     </div>
   </main>;
 }
