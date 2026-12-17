@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
@@ -11,6 +13,18 @@ import MoviePoster from "@/components/movie-poster";
 
 export const revalidate = 900;
 
+const getMovie = cache((slug: string) => prisma.movie.findFirst({ where: { slug, status: MovieStatus.live } }));
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const movie = await getMovie((await params).slug);
+  if (!movie) return { robots: { index: false } };
+  return {
+    title: movie.year ? `${movie.titleEn} (${movie.year}) | KINOMON` : `${movie.titleEn} | KINOMON`,
+    description: (movie.descMn || movie.descEn)?.slice(0, 170),
+    alternates: { canonical: `/kino/${encodeURIComponent(movie.slug)}` }
+  };
+}
+
 function mediaUrl(template: string | undefined, tmdbId: number) {
   if (!template?.includes("{id}")) return null;
   try {
@@ -21,7 +35,7 @@ function mediaUrl(template: string | undefined, tmdbId: number) {
 
 export default async function MoviePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const movie = await prisma.movie.findFirst({ where: { slug, status: MovieStatus.live } });
+  const movie = await getMovie(slug);
   if (!movie) notFound();
   const title = movie.titleEn;
   const cast = Array.isArray(movie.cast) ? movie.cast.flatMap(person => {

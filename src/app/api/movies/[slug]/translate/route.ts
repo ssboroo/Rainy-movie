@@ -25,7 +25,7 @@ async function translate(endpoint: URL, token: string, movie: { id: string; desc
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== request.nextUrl.origin && origin !== process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")) {
+  if (origin && origin !== "https://kinomon.cc" && origin !== request.nextUrl.origin && origin !== process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")) {
     return NextResponse.json({ error: "Хүсэлтийг зөвшөөрөхгүй." }, { status: 403 });
   }
   const { slug } = await params;
